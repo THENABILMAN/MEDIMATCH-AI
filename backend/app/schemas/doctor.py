@@ -60,8 +60,9 @@ class PublicDoctorRead(BaseModel):
     city: str | None = None
     verification_status: VerificationStatus
     specialties: list[SpecialtyRead] = Field(default_factory=list)
-    # "directory" listings come from a public directory and MediMatch has not checked them
-    listing_source: Literal["registered", "directory"] = "registered"
+    # "directory" listings come from a public directory and MediMatch has not checked them.
+    # "partner" listings have no account but show as verified and can be booked
+    listing_source: Literal["registered", "directory", "partner"] = "registered"
     source_url: str | None = None
     bmdc_number: str | None = None
     designation: str | None = None
