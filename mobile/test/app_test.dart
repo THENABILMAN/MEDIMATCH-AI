@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:medimatch/api/api.dart';
 import 'package:medimatch/api/models.dart';
+import 'package:medimatch/auth/auth_screens.dart';
 import 'package:medimatch/patient/appointments_screen.dart';
 import 'package:medimatch/patient/doctor_detail_screen.dart';
 import 'package:medimatch/patient/doctor_search_screen.dart';
@@ -217,6 +218,12 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.text('No appointments yet'), findsOneWidget);
+    });
+
+    testWidgets('the Google button draws its mark and label', (tester) async {
+      await tester.pumpWidget(app(const Scaffold(body: Center(child: GoogleButton()))));
+      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('the logo draws', (tester) async {

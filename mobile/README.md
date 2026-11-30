@@ -9,6 +9,7 @@ The Flutter app for patients and doctors. It talks to the same FastAPI backend a
 | Find doctors by specialty and city | Edit the practice profile and see its review status |
 | Book an open time, see and cancel appointments | |
 | Edit details, delete chat history | |
+| Sign in with email or Google | Sign in with email |
 
 Directory doctors are labelled "Not yet verified" and cannot be booked in the app, the same as on the web.
 

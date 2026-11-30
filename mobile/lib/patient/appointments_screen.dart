@@ -1,0 +1,137 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api/api.dart';
+import '../api/models.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+
+/// A patient's appointments, or a doctor's when `forDoctor` is set.
+class AppointmentsScreen extends StatelessWidget {
+  const AppointmentsScreen({super.key, this.forDoctor = false});
+
+  final bool forDoctor;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Appointments')),
+        body: Loader<List<Appointment>>(
+          load: Api.instance.myAppointments,
+          builder: (context, appointments, reload) {
+            final upcoming = appointments.where((a) => a.isUpcoming).toList()
+              ..sort((a, b) => (a.start ?? DateTime(0)).compareTo(b.start ?? DateTime(0)));
+            final past = appointments.where((a) => !a.isUpcoming).toList()
+              ..sort((a, b) => (b.start ?? DateTime(0)).compareTo(a.start ?? DateTime(0)));
+            if (appointments.isEmpty) {
+              return RefreshIndicator(
+                onRefresh: reload,
+                child: ListView(children: [
+                  const SizedBox(height: 120),
+                  EmptyView(
+                    icon: Icons.event_available_outlined,
+                    title: 'No appointments yet',
+                    body: forDoctor
+                        ? 'Patients book the open times you add under Availability.'
+                        : 'Chat with Medi or find a doctor to book one.',
+                  ),
+                ]),
+              );
+            }
+            return RefreshIndicator(
+              onRefresh: reload,
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+                if (upcoming.isNotEmpty) const SectionTitle('Upcoming'),
+                for (final appointment in upcoming)
+                  _AppointmentCard(appointment: appointment, forDoctor: forDoctor, onChanged: reload),
+                if (past.isNotEmpty) const SectionTitle('Past and cancelled'),
+                for (final appointment in past)
+                  _AppointmentCard(appointment: appointment, forDoctor: forDoctor, onChanged: reload),
+              ]),
+            );
+          },
+        ),
+      );
+}
+
+class _AppointmentCard extends StatefulWidget {
+  const _AppointmentCard({required this.appointment, required this.forDoctor, required this.onChanged});
+
+  final Appointment appointment;
+  final bool forDoctor;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<_AppointmentCard> createState() => _AppointmentCardState();
+}
+
+class _AppointmentCardState extends State<_AppointmentCard> {
+  bool _busy = false;
+
+  Future<void> _run(Future<void> Function() action, String done) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+      if (mounted) showMessage(context, done);
+      await widget.onChanged();
+    } on ApiError catch (error) {
+      if (mounted) showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancel() async {
+    final ok = await confirm(
+      context,
+      title: 'Cancel this appointment?',
+      body: 'The time becomes free for someone else.',
+      action: 'Cancel appointment',
+      danger: true,
+    );
+    if (ok) await _run(() => Api.instance.cancelAppointment(widget.appointment.id), 'Appointment cancelled');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.appointment;
+    final title = widget.forDoctor ? (a.patientName ?? 'Patient') : (a.doctorName ?? 'Doctor');
+    final subtitle = widget.forDoctor
+        ? (a.patientPhone ?? '')
+        : [a.doctorSpecialties.join(', '), a.doctorPlace ?? ''].where((p) => p.isNotEmpty).join(' · ');
+    final started = a.start != null && a.start!.isBefore(DateTime.now());
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+              Tag.appointment(a.status),
+            ]),
+            if (subtitle.isNotEmpty) ...[const SizedBox(height: 2), Text(subtitle, style: const TextStyle(color: Palette.muted))],
+            if (a.start != null) ...[
+              const SizedBox(height: 8),
+              Row(children: [
+                const Icon(Icons.schedule, size: 18),
+                const SizedBox(width: 6),
+                Text(formatDateTime(a.start!), style: const TextStyle(fontWeight: FontWeight.w600)),
+              ]),
+            ],
+            if (a.status == 'booked') ...[
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, children: [
+                if (widget.forDoctor && started)
+                  FilledButton(
+                    onPressed: _busy ? null : () => _run(() => Api.instance.completeAppointment(a.id), 'Marked as completed'),
+                    child: const Text('Mark completed'),
+                  ),
+                if (!started)
+                  OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Cancel')),
+              ]),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}

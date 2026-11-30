@@ -1,0 +1,109 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'auth/auth_controller.dart';
+import 'auth/auth_screens.dart';
+import 'config.dart';
+import 'doctor/doctor_shell.dart';
+import 'patient/patient_shell.dart';
+import 'theme.dart';
+import 'widgets/common.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (!Config.isConfigured) {
+    runApp(const _NotConfigured());
+    return;
+  }
+  await Supabase.initialize(url: Config.supabaseUrl, publishableKey: Config.supabaseAnonKey);
+  runApp(MediMatchApp(auth: AuthController()));
+}
+
+class MediMatchApp extends StatelessWidget {
+  const MediMatchApp({super.key, required this.auth});
+
+  final AuthController auth;
+
+  @override
+  Widget build(BuildContext context) => AuthScope(
+        auth: auth,
+        child: MaterialApp(
+          title: 'MediMatch',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(),
+          home: const _Home(),
+        ),
+      );
+}
+
+/// Makes the signed-in user available to every screen.
+class AuthScope extends InheritedNotifier<AuthController> {
+  const AuthScope({super.key, required AuthController auth, required super.child}) : super(notifier: auth);
+
+  static AuthController of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AuthScope>()!.notifier!;
+}
+
+/// Shows the right app for whoever is signed in.
+class _Home extends StatelessWidget {
+  const _Home();
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = AuthScope.of(context);
+    if (auth.loading) return const _Splash();
+    if (!auth.signedIn) return const WelcomeScreen();
+    final profile = auth.profile;
+    if (profile == null) {
+      return Scaffold(
+        body: ErrorView(message: auth.error ?? 'Could not load your account.', onRetry: auth.refresh),
+        bottomNavigationBar: SafeArea(
+          child: TextButton(onPressed: auth.signOut, child: const Text('Sign out')),
+        ),
+      );
+    }
+    return switch (profile.role) {
+      'doctor' => const DoctorShell(),
+      'admin' => const _AdminNotice(),
+      _ => const PatientShell(),
+    };
+  }
+}
+
+class _Splash extends StatelessWidget {
+  const _Splash();
+
+  @override
+  Widget build(BuildContext context) =>
+      const Scaffold(body: Center(child: LogoMark(size: 72)));
+}
+
+class _AdminNotice extends StatelessWidget {
+  const _AdminNotice();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: EmptyView(
+          icon: Icons.admin_panel_settings_outlined,
+          title: 'Admin tools are on the web',
+          body: 'Verifying doctors, specialties and audit logs are in the MediMatch website.',
+          action: OutlinedButton(onPressed: AuthScope.of(context).signOut, child: const Text('Sign out')),
+        ),
+      );
+}
+
+class _NotConfigured extends StatelessWidget {
+  const _NotConfigured();
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        theme: buildTheme(),
+        home: const Scaffold(
+          body: EmptyView(
+            icon: Icons.settings_outlined,
+            title: 'MediMatch is not configured',
+            body: 'Run with --dart-define-from-file=env.json. See mobile/README.md.',
+          ),
+        ),
+      );
+}

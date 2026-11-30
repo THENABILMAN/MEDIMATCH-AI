@@ -1,0 +1,113 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../api/api.dart';
+import '../api/models.dart';
+import '../config.dart';
+
+/// Who is signed in. Supabase keeps the session on the phone; the API decides the role.
+class AuthController extends ChangeNotifier {
+  AuthController() {
+    _subscription = _auth.onAuthStateChange.listen((state) {
+      if (state.session == null && _profile != null) {
+        _profile = null;
+        notifyListeners();
+      }
+      // Coming back from Google: the session arrives here, not from a call we made
+      if (state.event == AuthChangeEvent.signedIn && _profile == null && !_signingIn) refresh();
+    });
+    _restore();
+  }
+
+  GoTrueClient get _auth => Supabase.instance.client.auth;
+  late final StreamSubscription<AuthState> _subscription;
+
+  UserProfile? _profile;
+  bool _signingIn = false;
+  bool _loading = true;
+  String? _error;
+
+  UserProfile? get profile => _profile;
+  bool get loading => _loading;
+  bool get signedIn => _auth.currentSession != null;
+
+  /// Set when the profile could not be loaded for a signed-in user.
+  String? get error => _error;
+
+  Future<void> _restore() async {
+    if (signedIn) await refresh();
+    _loading = false;
+    notifyListeners();
+  }
+
+  Future<void> refresh() async {
+    try {
+      _profile = await Api.instance.me();
+      _error = null;
+    } on ApiError catch (error) {
+      _error = error.message;
+    }
+    notifyListeners();
+  }
+
+  Future<void> signIn(String email, String password) async {
+    _signingIn = true;
+    try {
+      await _auth.signInWithPassword(email: email.trim(), password: password);
+    } on AuthException catch (error) {
+      throw ApiError(401, error.message);
+    } finally {
+      _signingIn = false;
+    }
+    await refresh();
+    if (_error != null) throw ApiError(0, _error!);
+  }
+
+  /// Opens Google in the browser. Google sends the phone back to the app, already signed in.
+  /// A new Google account becomes a patient account.
+  Future<void> signInWithGoogle() async {
+    try {
+      final opened = await _auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : Config.authRedirect,
+        authScreenLaunchMode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
+        queryParams: {'prompt': 'select_account'},
+      );
+      if (!opened) throw ApiError(0, "Couldn't open Google. Try again.");
+    } on AuthException catch (error) {
+      throw ApiError(0, error.message);
+    }
+  }
+
+  Future<void> register({
+    required bool asDoctor,
+    required String email,
+    required String password,
+    required String fullName,
+    String? phone,
+  }) async {
+    await Api.instance.register(
+      asDoctor: asDoctor,
+      email: email.trim(),
+      password: password,
+      fullName: fullName.trim(),
+      phone: phone?.trim(),
+    );
+    await signIn(email, password);
+  }
+
+  Future<void> signOut() async {
+    await _auth.signOut();
+    _profile = null;
+    _error = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+}
