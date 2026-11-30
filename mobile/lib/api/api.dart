@@ -38,6 +38,8 @@ class Api {
       ..headers.addAll({
         if (token != null) 'Authorization': 'Bearer $token',
         if (body != null) 'Content-Type': 'application/json',
+        // ngrok's free plan can answer with a warning page instead, unless this is sent
+        'ngrok-skip-browser-warning': '1',
       });
     if (body != null) request.body = jsonEncode(body);
 

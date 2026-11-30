@@ -65,7 +65,11 @@ function errorDetail(body: unknown, status: number): string {
 async function authHeader(): Promise<Record<string, string>> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
-  return token ? { Authorization: `Bearer ${token}` } : {}
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+  // On the public site the API shares the page's address, and ngrok's free plan answers with a
+  // warning page instead unless this header is sent
+  if (API_BASE.startsWith('/')) headers['ngrok-skip-browser-warning'] = '1'
+  return headers
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -76,7 +80,6 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (options.body && !(options.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json'
   }
-
   let res: Response
   try {
     res = await fetch(`${API_BASE}${path}`, { ...options, headers })

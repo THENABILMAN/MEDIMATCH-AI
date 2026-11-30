@@ -101,6 +101,44 @@ if (Test-Port 5173) {
     Ok 'Started in its own window'
 }
 
+# The public site: the built website and the API under /api on one free ngrok address.
+# It runs only when .env has NGROK_DOMAIN, such as NGROK_DOMAIN=example.ngrok-free.app
+$Domain = (Get-Content (Join-Path $Root '.env') -ErrorAction SilentlyContinue |
+    Where-Object { $_ -match '^\s*NGROK_DOMAIN\s*=' } |
+    Select-Object -First 1) -replace '^\s*NGROK_DOMAIN\s*=\s*', '' -replace '^https?://', '' -replace '[\s/"'']', ''
+$Ngrok = Join-Path $env:LOCALAPPDATA 'ngrok\ngrok.exe'
+if (-not (Test-Path $Ngrok)) { $Ngrok = 'ngrok' }
+
+if ($Domain) {
+    Step "Public site (https://$Domain)"
+    if (Test-Port 4173) {
+        Ok 'Already running'
+    } else {
+        Write-Host '  Building the website for the public address...'
+        Push-Location (Join-Path $Root 'web')
+        $env:VITE_API_BASE_URL = '/api'
+        npm run build 2>&1 | Select-Object -Last 1 | ForEach-Object { Write-Host "  $_" }
+        Remove-Item Env:VITE_API_BASE_URL
+        Pop-Location
+        $site = "Set-Location '$Root\web'; `$host.UI.RawUI.WindowTitle = 'MediMatch public site'; npm run preview"
+        Start-Process powershell -ArgumentList '-NoExit', '-Command', $site
+        Wait-Until 'The public site' 60 { Test-Port 4173 } | Out-Null
+        Ok 'Website built and served on port 4173'
+    }
+    $ngrokConfig = Join-Path $env:LOCALAPPDATA 'ngrok\ngrok.yml'
+    if (-not (Select-String -Quiet -Path $ngrokConfig -Pattern 'authtoken' -ErrorAction SilentlyContinue)) {
+        Fail "ngrok is not signed in. Copy your token from dashboard.ngrok.com and run: & '$Ngrok' config add-authtoken YOUR_TOKEN"
+    }
+    if (Get-Process ngrok -ErrorAction SilentlyContinue) {
+        Ok 'ngrok is already running'
+    } else {
+        $tunnel = "`$host.UI.RawUI.WindowTitle = 'MediMatch ngrok'; & '$Ngrok' http 4173 --url=https://$Domain"
+        Start-Process powershell -ArgumentList '-NoExit', '-Command', $tunnel
+        Wait-Until 'ngrok' 30 { Test-Url "https://$Domain/api/health" } | Out-Null
+        Ok 'Anyone can open it now'
+    }
+}
+
 # The adapter with a router is the Wi-Fi or cable one, not a virtual one such as WSL's
 $ip = (Get-NetIPConfiguration -ErrorAction SilentlyContinue |
     Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } |
@@ -109,12 +147,18 @@ $ip = (Get-NetIPConfiguration -ErrorAction SilentlyContinue |
 Write-Host "`nMediMatch is running" -ForegroundColor Green
 Write-Host '  Website     http://localhost:5173'
 Write-Host '  API         http://localhost:8000'
-if ($ip) {
+if ($Domain) {
+    Write-Host "  Public site https://$Domain  (anyone, anywhere)"
+    Write-Host "  Phone app   https://$Domain/api"
+    if (-not (Select-String -Quiet -Path (Join-Path $Root 'mobile\env.json') -Pattern ([regex]::Escape($Domain)) -ErrorAction SilentlyContinue)) {
+        Write-Host "  mobile\env.json does not use https://$Domain/api yet. Update it and rebuild the APK." -ForegroundColor Yellow
+    }
+} elseif ($ip) {
     Write-Host "  Phone app   http://${ip}:8000  (the phone must be on the same Wi-Fi)"
     if (-not (Test-Path (Join-Path $Root 'mobile\env.json')) -or -not (Select-String -Quiet -Path (Join-Path $Root 'mobile\env.json') -Pattern $ip)) {
         Write-Host "  This computer's address is $ip, which is not in mobile\env.json. Update it and rebuild the APK." -ForegroundColor Yellow
     }
 }
-Write-Host "`nTo stop, close the 'MediMatch API' and 'MediMatch website' windows."
+Write-Host "`nTo stop, close the MediMatch windows."
 Start-Process 'http://localhost:5173'
 Read-Host "`nPress Enter to close this window"
