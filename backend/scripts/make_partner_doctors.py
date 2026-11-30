@@ -176,7 +176,8 @@ def convert(count: int, dry_run: bool) -> None:
             """,
             [(u[0], u[1], u[2]) for u in updates],
         )
-        print(f"[SUCCESS] {cur.rowcount} doctors are now bookable partners. Backup: {BACKUP}")
+        # rowcount would only count execute_values' last page of 100
+        print(f"[SUCCESS] {len(updates)} doctors are now bookable partners. Backup: {BACKUP}")
     top_up()
     update_search_index([u[0] for u in updates], "partner")
 
