@@ -11,6 +11,7 @@ interface AuthContextType {
   session: Session | null
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
+  loginWithGoogle: () => Promise<void>
   registerPatient: (data: RegisterInput) => Promise<void>
   registerDoctor: (data: RegisterInput) => Promise<void>
   logout: () => Promise<void>
@@ -72,6 +73,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [fetchProfile]
   )
 
+  // Leaves for Google, which sends the browser back to /login with a session Supabase picks up
+  const loginWithGoogle = useCallback(async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/login`, queryParams: { prompt: 'select_account' } },
+    })
+    if (error) throw new Error(error.message)
+  }, [])
+
   const registerPatient = useCallback(
     async (data: RegisterInput) => {
       await api.auth.registerPatient(data)
@@ -107,6 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         session,
         isLoading,
         login,
+        loginWithGoogle,
         registerPatient,
         registerDoctor,
         logout,

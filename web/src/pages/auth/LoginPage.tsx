@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { z } from 'zod'
 import { ROLE_HOME } from '../../components/common/ProtectedRoute'
+import { GoogleSignIn } from '../../components/domain/google-sign-in'
 import { AuthFrame } from '../../components/layout/auth-frame'
 import { Banner } from '../../components/ui/banner'
 import { Button } from '../../components/ui/button'
@@ -32,6 +33,8 @@ export default function LoginPage() {
   const { login, role } = useAuth()
   const location = useLocation()
   const [failed, setFailed] = useState(false)
+  // Google sends an error back in the address when sign in is refused or cancelled
+  const googleError = /error_description=/.test(`${location.search}${location.hash}`)
 
   const schema = useMemo(
     () =>
@@ -66,7 +69,15 @@ export default function LoginPage() {
   return (
     <AuthFrame>
       <h1 className="heading-3">{t('auth.signInTitle')}</h1>
-      <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate className="mt-6 flex flex-col gap-4">
+      {googleError && (
+        <div className="mt-4">
+          <Banner tone="warning">{t('auth.googleFailed')}</Banner>
+        </div>
+      )}
+      <div className="mt-6">
+        <GoogleSignIn />
+      </div>
+      <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate className="mt-4 flex flex-col gap-4">
         {failed && <Banner tone="warning">{t('auth.signInFailed')}</Banner>}
         <Field label={t('auth.email')} error={errors.email?.message}>
           {(control) => (

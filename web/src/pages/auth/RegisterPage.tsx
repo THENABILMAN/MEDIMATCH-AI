@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate } from 'react-router-dom'
 import { z } from 'zod'
+import { GoogleSignIn } from '../../components/domain/google-sign-in'
 import { AuthFrame } from '../../components/layout/auth-frame'
 import { Banner } from '../../components/ui/banner'
 import { Button } from '../../components/ui/button'
@@ -72,6 +73,7 @@ export default function RegisterPage() {
             { value: 'doctor', label: t('auth.typeDoctor'), description: t('auth.typeDoctorHint') },
           ]}
         />
+        {accountType === 'patient' ? <GoogleSignIn /> : <p className="body-6 text-muted">{t('auth.doctorUsesEmail')}</p>}
         <Field label={t('auth.fullName')} error={errors.full_name?.message}>
           {(control) => <Input {...control} autoComplete="name" {...register('full_name')} />}
         </Field>

@@ -235,6 +235,10 @@
     "typeDoctor": "I’m a doctor",
     "typeDoctorHint": "Your profile is reviewed before patients can see it.",
     "demoAccounts": "Demo accounts:",
+    "continueWithGoogle": "Continue with Google",
+    "orWithEmail": "or use your email",
+    "googleFailed": "Google sign in didn’t finish. Try again, or use your email and password.",
+    "doctorUsesEmail": "Doctors register with email, so our team can review your details before patients see you.",
     "panelTitle": "A doctor who suits you, and a time that works.",
     "panelBody": "Doctors our team has checked are marked verified. You see what is known about each one before you choose."
   },
