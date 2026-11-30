@@ -35,6 +35,7 @@ MEDIMATCH-AI/
 │   ├── requirements.txt    # Pinned runtime dependencies
 │   └── requirements-dev.txt # Pinned development dependencies
 ├── web/                    # React + TypeScript frontend (Vite)
+├── mobile/                 # Flutter app for patients and doctors
 ├── supabase/
 │   └── migrations/         # Supabase SQL schema migrations and RLS policies
 ├── docs/                   # Design, deployment, privacy, audit, security and eval reports
@@ -128,6 +129,17 @@ python backend/scripts/e2e_check.py --api http://127.0.0.1:8010
 ruff check backend/
 ruff format backend/
 cd backend && mypy app
+```
+
+### Mobile
+```bash
+cd mobile
+cp env.example.json env.json   # API_BASE_URL, SUPABASE_URL, SUPABASE_ANON_KEY
+flutter pub get
+flutter run --dart-define-from-file=env.json
+flutter build apk --release --dart-define-from-file=env.json
+flutter analyze
+flutter test                   # Fake server, no backend needed
 ```
 
 ### Web
@@ -242,12 +254,16 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
   - API changes are additive: `chips` and `safety_kind`. The web shows the assistant's chips, a calm `CrisisNotice` for self-harm, and "Show me doctors now"
   - `docs/CONVERSATION_EVAL.md` is incomplete: 2 of 45 scenarios ran before the Groq daily limit stopped it. Rules plus model recall on unseen phrases has not been measured
 - [ ] **Phase 6: Mobile App & Production Deployment**
-  - Flutter app for Patient and Doctor workflows
-  - End-to-end integration test suite & deployment readiness
+  - [x] Flutter app in `mobile/` (Flutter 3.50, `material_ui`): patients chat with Medi, see emergency and crisis alerts, find doctors, book, and manage appointments; doctors manage appointments, open times and their practice profile. Admins use the web
+  - [x] Same API and Supabase sign-in as the web app, same black and white design with violet for AI, MediMatch launcher icon. Directory doctors show "Not yet verified" and cannot be booked
+  - [x] 15 Flutter tests on a fake server. Walked through in a phone-sized browser against local Supabase, the backend, the local model and MongoDB: sign in, a 5-turn chat ending in a migraine assessment and Neurology doctors, the 999 alert, search, booking, and the doctor's appointments, availability and practice tabs
+  - [ ] Credential upload and billing are on the web only
+  - [ ] Production deployment
 
 ---
 
 ## Decisions Log
+- **2026-11-30**: Built the mobile app in Flutter with no state library: a `ChangeNotifier` for sign-in and `FutureBuilder` screens, so it stays easy to explain. Settings come from `env.json` through `--dart-define-from-file`, never from code.
 - **2026-11-24**: On the owner's instruction, replaced Pinecone with MongoDB vector search and Groq with a small local Hugging Face model. The entries below about Groq, Pinecone, routing, `STRICT_SAFETY` and the output guard describe earlier versions.
 - **2026-11-24**: The assistant now talks and asks until it is sure what is wrong (confidence 80 after at least 3 questions, at most 8), then asks the city and shows doctors. It names the likely condition for a doctor to confirm. Rule-based 999 and self-harm messages stay.
 - **2026-11-24**: Models were chosen by test on an RTX 4050 6 GB. MedGemma 1.5 4B printed its reasoning and took over 50 seconds. Qwen 3.5 4B reasoned well but its Bangla was poor and it invented doctors. Gemma 4 E4B got all 3 scripted patients right in English, Banglish and Bangla in 5 to 8 seconds.
