@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -35,6 +36,7 @@ INTEGRATION_FILES = {
     "test_doctors.py",
     "test_recommendations.py",
     "test_retrieval_rules.py",
+    "test_payments.py",
     "test_privacy_and_ops.py",
     "test_rls.py",
     "test_sync.py",
@@ -241,3 +243,40 @@ def doctor_token(doctor_user_id: str) -> str:
 @pytest.fixture
 def admin_token(admin_user_id: str) -> str:
     return create_mock_jwt(admin_user_id, "admin@tests.invalid", UserRole.ADMIN, "System Admin")
+
+
+ADMIN_FOR_PAYMENTS = "99999999-9999-9999-9999-999999999999"
+
+
+def new_transaction_id() -> str:
+    return "TX" + uuid.uuid4().hex[:12].upper()
+
+
+def pay_deposit(client: TestClient, appointment_id: str, patient_headers: dict) -> dict:
+    """The patient sends a bKash transaction ID for the deposit. Returns the payment."""
+    res = client.post(
+        f"/appointments/{appointment_id}/payment",
+        headers=patient_headers,
+        json={
+            "method": "bkash",
+            "sender_number": "01712345678",
+            "transaction_id": new_transaction_id(),
+        },
+    )
+    assert res.status_code == 200, res.text
+    return res.json()["payment"]
+
+
+def confirm_appointment(client: TestClient, appointment_id: str, patient_headers: dict) -> dict:
+    """Pays the deposit and has an admin verify it, as happens before a visit is confirmed."""
+    payment = pay_deposit(client, appointment_id, patient_headers)
+    admin = create_mock_jwt(
+        ADMIN_FOR_PAYMENTS, "admin@tests.invalid", UserRole.ADMIN, "System Admin"
+    )
+    res = client.post(
+        f"/admin/payments/{payment['id']}/verify",
+        headers={"Authorization": f"Bearer {admin}"},
+        json={},
+    )
+    assert res.status_code == 200, res.text
+    return res.json()

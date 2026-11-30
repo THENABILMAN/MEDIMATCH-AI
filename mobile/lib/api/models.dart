@@ -152,6 +152,10 @@ class Appointment {
     this.doctorSpecialties = const [],
     this.patientName,
     this.patientPhone,
+    this.depositBdt,
+    this.holdExpiresAt,
+    this.cancelledBy,
+    this.payment,
   });
 
   factory Appointment.fromJson(Json json) {
@@ -170,6 +174,10 @@ class Appointment {
       doctorSpecialties: _strings(doctor?['specialties']),
       patientName: patient?['full_name'] as String?,
       patientPhone: patient?['phone'] as String?,
+      depositBdt: json['deposit_bdt'] as int?,
+      holdExpiresAt: _date(json['hold_expires_at']),
+      cancelledBy: json['cancelled_by'] as String?,
+      payment: json['payment'] == null ? null : Payment.fromJson(json['payment'] as Json),
     );
   }
 
@@ -182,8 +190,78 @@ class Appointment {
   final List<String> doctorSpecialties;
   final String? patientName;
   final String? patientPhone;
+  final int? depositBdt;
+  final DateTime? holdExpiresAt;
+  final String? cancelledBy;
+  final Payment? payment;
 
-  bool get isUpcoming => status == 'booked' && (start == null || start!.isAfter(DateTime.now()));
+  bool get isUpcoming =>
+      (status == 'booked' || status == 'pending_payment') && (start == null || start!.isAfter(DateTime.now()));
+
+  /// Held, with no transaction ID sent yet
+  bool get needsDeposit => status == 'pending_payment' && payment == null;
+}
+
+class Payment {
+  Payment({
+    required this.id,
+    required this.amountBdt,
+    required this.method,
+    required this.transactionId,
+    required this.status,
+    this.reviewNote,
+    this.refundBdt,
+    this.refundDueBy,
+    this.refundedAt,
+    this.refundTransactionId,
+  });
+
+  factory Payment.fromJson(Json json) => Payment(
+        id: json['id'].toString(),
+        amountBdt: json['amount_bdt'] as int? ?? 0,
+        method: json['method'] as String? ?? 'bkash',
+        transactionId: json['transaction_id'] as String? ?? '',
+        status: json['status'] as String? ?? 'pending',
+        reviewNote: json['review_note'] as String?,
+        refundBdt: json['refund_bdt'] as int?,
+        refundDueBy: _date(json['refund_due_by']),
+        refundedAt: _date(json['refunded_at']),
+        refundTransactionId: json['refund_transaction_id'] as String?,
+      );
+
+  final String id;
+  final int amountBdt;
+  final String method;
+  final String transactionId;
+  final String status;
+  final String? reviewNote;
+  final int? refundBdt;
+  final DateTime? refundDueBy;
+  final DateTime? refundedAt;
+  final String? refundTransactionId;
+
+  String get methodName => method == 'nagad' ? 'Nagad' : 'bKash';
+}
+
+class PaymentInfo {
+  PaymentInfo({
+    required this.payToNumber,
+    required this.depositPercent,
+    required this.patientRefundPercent,
+    required this.refundHours,
+  });
+
+  factory PaymentInfo.fromJson(Json json) => PaymentInfo(
+        payToNumber: json['pay_to_number'] as String? ?? '',
+        depositPercent: json['deposit_percent'] as int? ?? 10,
+        patientRefundPercent: json['patient_refund_percent'] as int? ?? 50,
+        refundHours: json['refund_hours'] as int? ?? 24,
+      );
+
+  final String payToNumber;
+  final int depositPercent;
+  final int patientRefundPercent;
+  final int refundHours;
 }
 
 class Recommendation {

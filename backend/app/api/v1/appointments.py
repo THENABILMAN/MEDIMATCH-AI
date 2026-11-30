@@ -9,6 +9,7 @@ from app.schemas.appointment import (
     AppointmentResponse,
 )
 from app.schemas.common import UuidStr
+from app.schemas.payment import PaymentSubmit
 from app.schemas.profile import UserMeResponse
 from app.services.appointment_service import (
     book_slot_atomic,
@@ -16,6 +17,7 @@ from app.services.appointment_service import (
     complete_appointment,
     get_user_appointments,
 )
+from app.services.payment_service import submit_deposit
 
 router = APIRouter(prefix="/appointments", tags=["Appointments"])
 
@@ -103,3 +105,17 @@ def complete_my_appointment(
         doctor_user_id=current_user.id,
         appointment_id=id,
     )
+
+
+@router.post(
+    "/{id}/payment",
+    response_model=AppointmentResponse,
+    summary="Send the bKash or Nagad transaction ID for an appointment's deposit",
+)
+def pay_deposit(
+    id: UuidStr,
+    payment: PaymentSubmit,
+    current_user: UserMeResponse = Depends(require_patient),
+) -> AppointmentResponse:
+    """The appointment is confirmed once an admin has checked the payment."""
+    return submit_deposit(current_user.id, id, payment)

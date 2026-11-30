@@ -20,6 +20,7 @@ const ChatPage = lazy(() => import('./pages/patient/ChatPage'))
 const DoctorSearchPage = lazy(() => import('./pages/patient/DoctorSearchPage'))
 const DoctorDetailPage = lazy(() => import('./pages/patient/DoctorDetailPage'))
 const MyAppointmentsPage = lazy(() => import('./pages/patient/MyAppointmentsPage'))
+const PayDepositPage = lazy(() => import('./pages/patient/PayDepositPage'))
 const AccountPage = lazy(() => import('./pages/patient/AccountPage'))
 const OnboardingPage = lazy(() => import('./pages/doctor/OnboardingPage'))
 const DoctorProfilePage = lazy(() => import('./pages/doctor/DoctorProfilePage'))
@@ -32,6 +33,7 @@ const AdminQueuePage = lazy(() => import('./pages/admin/AdminQueuePage'))
 const AdminDoctorsPage = lazy(() => import('./pages/admin/AdminDoctorsPage'))
 const AdminPatientsPage = lazy(() => import('./pages/admin/AdminPatientsPage'))
 const AdminBillingPage = lazy(() => import('./pages/admin/AdminBillingPage'))
+const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage'))
 const AdminSpecialtiesPage = lazy(() => import('./pages/admin/AdminSpecialtiesPage'))
 const AdminAuditLogsPage = lazy(() => import('./pages/admin/AdminAuditLogsPage'))
 // Referencing import.meta.env.DEV here removes the page from production bundles
@@ -85,6 +87,7 @@ export function App() {
 
                     <Route path="/chat/:conversationId?" element={guarded(ChatPage, ['patient', 'admin'])} />
                     <Route path="/appointments" element={guarded(MyAppointmentsPage, ['patient', 'admin'])} />
+                    <Route path="/appointments/:id/pay" element={guarded(PayDepositPage, ['patient'])} />
                     <Route path="/account" element={guarded(AccountPage, ['patient', 'doctor', 'admin'])} />
 
                     <Route path="/doctor/onboarding" element={guarded(OnboardingPage, ['doctor'])} />
@@ -99,6 +102,7 @@ export function App() {
                     <Route path="/admin/doctors" element={guarded(AdminDoctorsPage, ['admin'])} />
                     <Route path="/admin/patients" element={guarded(AdminPatientsPage, ['admin'])} />
                     <Route path="/admin/billing" element={guarded(AdminBillingPage, ['admin'])} />
+                    <Route path="/admin/payments" element={guarded(AdminPaymentsPage, ['admin'])} />
                     <Route path="/admin/specialties" element={guarded(AdminSpecialtiesPage, ['admin'])} />
                     <Route path="/admin/audit-logs" element={guarded(AdminAuditLogsPage, ['admin'])} />
 

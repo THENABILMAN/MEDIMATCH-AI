@@ -16,6 +16,7 @@ from app.schemas.appointment import (
 )
 from app.services.audit_service import log_audit_event
 from app.services.doctor_service import get_doctor_profile_by_user_id
+from app.services.payment_service import deposits_for, release_expired_holds
 
 logger = logging.getLogger(__name__)
 
@@ -157,6 +158,7 @@ def list_public_doctor_slots(doctor_id: str) -> list[SlotResponse]:
             detail="Doctor not found or not approved",
         )
 
+    release_expired_holds()
     now_utc = datetime.now(UTC).isoformat()
     res = (
         client.table("availability_slots")
@@ -250,6 +252,8 @@ def book_slot_atomic(patient_user_id: str, slot_id: str) -> AppointmentResponse:
             "p_slot_id": str(slot_id),
             "p_patient_id": str(patient_user_id),
             "p_max_active": settings.MAX_ACTIVE_BOOKINGS,
+            "p_deposit_percent": settings.DEPOSIT_PERCENT,
+            "p_hold_minutes": settings.PAYMENT_HOLD_MINUTES,
         },
     )
     appointment_id = result["appointment_id"]
@@ -284,7 +288,8 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
         docs_res = (
             client.table("doctor_profiles")
             .select(
-                "id, consultation_fee, clinic_name, city, profiles!inner(full_name), doctor_specialties(specialties(name))"
+                "id, consultation_fee, clinic_name, city, listed_name, profiles(full_name), "
+                "doctor_specialties(specialties(name))"
             )
             .in_("id", doc_ids)
             .execute()
@@ -297,12 +302,14 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
                 for ds in d.get("doctor_specialties", [])
                 if ds.get("specialties") and ds["specialties"].get("name")
             ]
+            fee = d.get("consultation_fee")
             doctors_map[d_id] = AppointmentDoctorInfo(
                 id=d_id,
-                full_name=p_info.get("full_name", "Doctor"),
+                # A partner doctor has no account, so the name is on the listing
+                full_name=p_info.get("full_name") or d.get("listed_name") or "Doctor",
                 clinic_name=d.get("clinic_name"),
-                city=d.get("city", "Dhaka"),
-                consultation_fee=float(d.get("consultation_fee", 0.0)),
+                city=d.get("city"),
+                consultation_fee=float(fee) if fee is not None else None,
                 specialties=specs,
             )
 
@@ -320,6 +327,8 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
                 phone=p.get("phone"),
                 email=None,
             )
+
+    payments = deposits_for([str(a["id"]) for a in raw_appointments])
 
     results: list[AppointmentResponse] = []
     for row in raw_appointments:
@@ -341,6 +350,10 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
                 end_time=row.get("scheduled_end"),
                 doctor=doctors_map.get(d_id),
                 patient=patients_map.get(p_id),
+                deposit_bdt=row.get("deposit_bdt"),
+                hold_expires_at=row.get("hold_expires_at"),
+                cancelled_by=row.get("cancelled_by"),
+                payment=payments.get(a_id),
             )
         )
 
@@ -369,6 +382,7 @@ def get_user_appointments(
     offset: int = 0,
 ) -> list[AppointmentResponse]:
     """Retrieves appointments as the caller. Names are added only to rows RLS let through."""
+    release_expired_holds()
     query = db.table("appointments").select("*").order("created_at", desc=True)
 
     if role == UserRole.PATIENT:
@@ -419,7 +433,15 @@ def cancel_appointment(
                 detail="You do not have permission to cancel this appointment",
             )
 
-    _call_atomic("cancel_appointment_atomic", {"p_appointment_id": appointment_id})
+    outcome = _call_atomic(
+        "cancel_appointment_atomic",
+        {
+            "p_appointment_id": appointment_id,
+            "p_cancelled_by": role.value,
+            "p_patient_refund_percent": settings.PATIENT_REFUND_PERCENT,
+            "p_refund_hours": settings.REFUND_HOURS,
+        },
+    )
     slot_id = app.get("slot_id")
 
     # 3. Log immutable audit log
@@ -434,6 +456,7 @@ def cancel_appointment(
             "slot_id": str(slot_id) if slot_id else None,
             "doctor_id": str(app.get("doctor_id")),
             "patient_id": str(app.get("patient_id")),
+            "refund_bdt": outcome.get("refund_bdt", 0),
         },
     )
 

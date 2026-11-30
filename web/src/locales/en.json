@@ -51,7 +51,8 @@
     "emergency": "Emergency {{number}}",
     "language": "বাংলা",
     "footer": "Footer",
-    "billing": "Billing"
+    "billing": "Billing",
+    "payments": "Payments"
   },
   "notFound": {
     "title": "We couldn’t find that page",
@@ -336,7 +337,8 @@
     "otherDoctors": "See other doctors",
     "notFoundTitle": "This doctor isn’t available",
     "notFoundBody": "This profile may have been changed or is not currently approved.",
-    "directoryBody": "Online booking isn’t available for this doctor yet. Contact the hospital or chamber listed to make an appointment."
+    "directoryBody": "Online booking isn’t available for this doctor yet. Contact the hospital or chamber listed to make an appointment.",
+    "held": "Your time with {{doctor}} on {{time}} is held. Pay the deposit to confirm it."
   },
   "appointments": {
     "title": "My appointments",
@@ -347,6 +349,7 @@
       "cancelled": "Cancelled"
     },
     "status": {
+      "pending_payment": "Waiting for deposit",
       "booked": "Booked",
       "completed": "Completed",
       "cancelled": "Cancelled"
@@ -768,7 +771,7 @@
     },
     "chooseTitle": "Your plan",
     "owedTitle": "You owe",
-    "howToPay": "Nothing is paid inside the app. Our team will contact you to collect what you owe.",
+    "howToPay": "Pay by bKash or Nagad below. An admin checks the payment, usually within a day.",
     "chargesTitle": "Charges",
     "date": "Date",
     "charge": "For",
@@ -818,6 +821,117 @@
     "settleAction": {
       "paid": "Mark paid",
       "waived": "Waive charge"
+    }
+  },
+  "payment": {
+    "method": {
+      "bkash": "bKash",
+      "nagad": "Nagad"
+    },
+    "methodLabel": "Pay with",
+    "step1": "Open your {{method}} app and choose Send money.",
+    "step2": "Send exactly {{amount}} to this number:",
+    "step3": "{{method}} shows a transaction ID when the money is sent. Enter it below.",
+    "copy": "Copy number",
+    "copied": "Copied",
+    "senderLabel": "Your {{method}} number",
+    "senderHint": "The number you sent the money from.",
+    "senderInvalid": "Enter the 11 digit number you sent from, such as 01712345678.",
+    "transactionLabel": "Transaction ID",
+    "transactionHint": "Letters and numbers, such as 8N7A6D5EKL.",
+    "transactionInvalid": "Enter the transaction ID exactly as your app shows it.",
+    "submitDeposit": "Send for checking",
+    "submitDues": "Send for checking",
+    "sent": "Payment sent. An admin will check it and confirm.",
+    "depositTitle": "Pay your deposit",
+    "depositLead": "A small deposit confirms your visit. You pay the rest to the doctor at the visit.",
+    "yourVisit": "Your visit",
+    "fee": "Doctor’s fee",
+    "depositNow": "Deposit now ({{percent}}%)",
+    "restAtVisit": "You pay the rest of the fee at the visit.",
+    "heldUntil": "Your time is held until {{time}}. If no payment arrives by then, it is released for others.",
+    "refundPolicy": "If you cancel a confirmed visit, {{percent}}% of your deposit comes back by bKash or Nagad within {{hours}} hours. If the doctor cancels, all of it does.",
+    "cancelRefund": "You will get {{amount}} back by bKash or Nagad within {{hours}} hours.",
+    "payDeposit": "Pay deposit",
+    "backToAppointments": "Back to my appointments",
+    "notFoundTitle": "Appointment not found",
+    "notFoundBody": "It may have been cancelled, or the time ran out before the deposit was paid.",
+    "duesTitle": "Pay {{amount}} by bKash or Nagad",
+    "historyTitle": "Your payments",
+    "status": {
+      "pending": "Being checked",
+      "verified": "Paid",
+      "rejected": "Not accepted",
+      "refundDue": "Refund due",
+      "refunded": "Refunded"
+    },
+    "line": {
+      "pay": "Pay a deposit of {{amount}} to confirm.",
+      "payBy": "Pay a deposit of {{amount}} by {{time}} to keep this time.",
+      "expired": "The time was released because the deposit was not paid in time.",
+      "paid": "{{amount}} by {{method}}, ID {{id}}",
+      "rejected": "The payment could not be found.",
+      "refundDue": "{{amount}} will be refunded by {{time}}.",
+      "refunded": "{{amount}} refunded, ID {{id}}"
+    }
+  },
+  "adminPayments": {
+    "title": "Payments",
+    "lead": "Check each transaction ID against the money received on the bKash or Nagad number, then verify or reject it.",
+    "view": {
+      "pending": "To check",
+      "refunds": "Refunds due",
+      "all": "All"
+    },
+    "empty": {
+      "pending": {
+        "title": "Nothing to check",
+        "body": "New transaction IDs from patients and doctors appear here."
+      },
+      "refunds": {
+        "title": "No refunds due",
+        "body": "When a paid appointment is cancelled, its refund appears here."
+      },
+      "all": {
+        "title": "No payments yet",
+        "body": "Every bKash and Nagad payment appears here."
+      }
+    },
+    "sent": "Sent",
+    "payer": "From",
+    "for": "For",
+    "amount": "Amount",
+    "transaction": "Transaction",
+    "state": "State",
+    "actions": "Actions",
+    "deposit": "Deposit for {{doctor}}",
+    "dues": "Dues from {{doctor}}",
+    "verify": "Verify",
+    "reject": "Reject",
+    "recordRefund": "Record refund",
+    "note": "Note",
+    "reason": "Reason",
+    "reasonHint": "The payer sees this.",
+    "refundId": "Refund transaction ID",
+    "refundIdHint": "The ID bKash or Nagad gave you when you sent the refund.",
+    "confirm": {
+      "verify": {
+        "title": "Verify this payment?",
+        "body": "Confirm that {{amount}} arrived by {{method}} from {{number}} with ID {{id}}."
+      },
+      "reject": {
+        "title": "Reject this payment?",
+        "body": "No {{amount}} payment with ID {{id}} arrived. A held appointment is released."
+      },
+      "refund": {
+        "title": "Record this refund?",
+        "body": "Confirm you sent {{amount}} back by {{method}} to {{number}}."
+      }
+    },
+    "done": {
+      "verify": "Payment verified.",
+      "reject": "Payment rejected.",
+      "refund": "Refund recorded."
     }
   }
 }

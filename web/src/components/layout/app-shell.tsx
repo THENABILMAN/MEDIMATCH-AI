@@ -36,6 +36,7 @@ const NAV: Record<UserRole | 'public', NavItem[]> = {
   ],
   admin: [
     { to: '/admin/queue', label: 'nav.queue' },
+    { to: '/admin/payments', label: 'nav.payments' },
     { to: '/admin/doctors', label: 'nav.doctors' },
     { to: '/admin/patients', label: 'nav.patients' },
     { to: '/admin/billing', label: 'nav.billing' },

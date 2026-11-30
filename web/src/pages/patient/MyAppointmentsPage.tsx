@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { useAppointments, useCancelAppointment } from '../../api/hooks'
+import { useAppointments, useCancelAppointment, usePaymentInfo } from '../../api/hooks'
 import { AppointmentPanel, appointmentTab, AppointmentsSkeleton, type AppointmentTab } from '../../components/domain/appointment-list'
 import { AppointmentRow } from '../../components/domain/appointment-row'
+import { PaymentStatusLine } from '../../components/domain/payment-status'
 import { PageHeader } from '../../components/layout/page-header'
 import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/dialog'
@@ -14,7 +15,7 @@ import { ErrorState } from '../../components/ui/query-state'
 import { Tabs } from '../../components/ui/tabs'
 import { useToast } from '../../components/ui/toast'
 import { errorMessage } from '../../lib/errors'
-import { formatDateTime } from '../../lib/format'
+import { formatCurrency, formatDateTime } from '../../lib/format'
 import { useUrlState } from '../../lib/url-state'
 import type { Appointment } from '../../types'
 
@@ -26,6 +27,7 @@ export default function MyAppointmentsPage() {
   const { params, set } = useUrlState()
   const appointments = useAppointments()
   const cancel = useCancelAppointment()
+  const info = usePaymentInfo()
   const [cancelling, setCancelling] = useState<Appointment | null>(null)
   const [reason, setReason] = useState('')
   const [now] = useState(() => Date.now())
@@ -84,11 +86,21 @@ export default function MyAppointmentsPage() {
                 detail={[appointment.doctor?.specialties.join(', '), appointment.doctor?.clinic_name, appointment.doctor?.city]
                   .filter(Boolean)
                   .join(' · ')}
+                note={<PaymentStatusLine appointment={appointment} />}
                 actions={
                   tab === 'upcoming' ? (
-                    <Button variant="secondary" size="sm" onClick={() => setCancelling(appointment)}>
-                      {t('appointments.cancel')}
-                    </Button>
+                    <>
+                      {appointment.status === 'pending_payment' && !appointment.payment && (
+                        <Button asChild size="sm">
+                          <Link to={`/appointments/${appointment.id}/pay`}>{t('payment.payDeposit')}</Link>
+                        </Button>
+                      )}
+                      {appointment.payment?.status !== 'pending' && (
+                        <Button variant="secondary" size="sm" onClick={() => setCancelling(appointment)}>
+                          {t('appointments.cancel')}
+                        </Button>
+                      )}
+                    </>
                   ) : undefined
                 }
               />
@@ -101,10 +113,25 @@ export default function MyAppointmentsPage() {
         open={Boolean(cancelling)}
         onOpenChange={(open) => !open && setCancelling(null)}
         title={t('appointments.cancelTitle')}
-        description={t('appointments.cancelBody', {
-          doctor: cancelling?.doctor?.full_name ?? '',
-          time: cancelling?.start_time ? formatDateTime(cancelling.start_time, i18n.language) : '',
-        })}
+        description={
+          <>
+            {t('appointments.cancelBody', {
+              doctor: cancelling?.doctor?.full_name ?? '',
+              time: cancelling?.start_time ? formatDateTime(cancelling.start_time, i18n.language) : '',
+            })}
+            {cancelling?.payment?.status === 'verified' && (
+              <span className="mt-2 block">
+                {t('payment.cancelRefund', {
+                  amount: formatCurrency(
+                    Math.floor((cancelling.payment.amount_bdt * (info.data?.patient_refund_percent ?? 50)) / 100),
+                    i18n.language
+                  ),
+                  hours: info.data?.refund_hours ?? 24,
+                })}
+              </span>
+            )}
+          </>
+        }
         confirmLabel={t('appointments.cancel')}
         cancelLabel={t('appointments.keep')}
         loading={cancel.isPending}

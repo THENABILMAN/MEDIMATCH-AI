@@ -31,6 +31,7 @@ class ChargeStatus(str, Enum):
 
 
 class AppointmentStatus(str, Enum):
+    PENDING_PAYMENT = "pending_payment"
     BOOKED = "booked"
     CANCELLED = "cancelled"
     COMPLETED = "completed"

@@ -10,6 +10,8 @@ import type {
   ChatMessage,
   DoctorCredential,
   DoctorProfile,
+  Payment,
+  PaymentInfo,
   Specialty,
   UserProfile,
   UserRole,
@@ -20,6 +22,14 @@ import { appointmentFor, buildSlots, CRISIS_REPLY, DISCLAIMER, DOCTORS, EMERGENC
 const API = 'http://api.test'
 const AUTH = 'http://supabase.test/auth/v1'
 const STORAGE_KEY = 'sb-supabase-auth-token'
+const PAYMENT_INFO: PaymentInfo = {
+  pay_to_number: '019xxxxxxxx',
+  methods: ['bkash', 'nagad'],
+  deposit_percent: 10,
+  patient_refund_percent: 50,
+  hold_minutes: 30,
+  refund_hours: 24,
+}
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 
 interface Options {
@@ -58,6 +68,27 @@ export class MockBackend {
   pending: AdminDoctor[]
   pricing: BillingPricing = { booking_fee_bdt: null, subscription_monthly_bdt: null }
   billingPlan: BillingPlan | null = null
+  payments: Payment[] = []
+
+  newPayment(body: Record<string, unknown>, amount: number, appointmentId: string | null): Payment {
+    return {
+      id: `pay-${Date.now()}`,
+      purpose: 'appointment_deposit',
+      appointment_id: appointmentId,
+      amount_bdt: amount,
+      method: body.method as Payment['method'],
+      sender_number: String(body.sender_number),
+      transaction_id: String(body.transaction_id).toUpperCase(),
+      status: 'pending',
+      review_note: null,
+      reviewed_at: null,
+      refund_bdt: null,
+      refund_due_by: null,
+      refund_transaction_id: null,
+      refunded_at: null,
+      created_at: new Date().toISOString(),
+    }
+  }
   charges: AdminBillingCharge[] = []
   chips: { label: string }[] = []
   turn = 0
@@ -216,9 +247,24 @@ export class MockBackend {
       if (!slot || slot.is_booked) return reply({ detail: 'This slot has already been booked by another patient' }, 409)
       slot.is_booked = true
       const doctorProfile = this.doctors.find((item) => item.id === slot.doctor_id) ?? this.doctors[0]
-      const created = appointmentFor(doctorProfile, slot, this.user)
+      const created: Appointment = {
+        ...appointmentFor(doctorProfile, slot, this.user),
+        // Booking holds the time until the deposit is paid and checked, as the real API does
+        status: 'pending_payment',
+        deposit_bdt: Math.ceil((doctorProfile.consultation_fee ?? 1000) / 10),
+        hold_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+        payment: null,
+      }
       this.appointments.push(created)
       return reply(created, 201)
+    }
+    const deposit = /^\/appointments\/([^/]+)\/payment$/.exec(path)
+    if (deposit) {
+      const found = this.appointments.find((item) => item.id === deposit[1])
+      if (!found) return reply({ detail: 'Appointment not found' }, 404)
+      found.payment = this.newPayment(body, found.deposit_bdt ?? 100, found.id)
+      found.hold_expires_at = null
+      return reply(found)
     }
     const appointmentAction = /^\/appointments\/([^/]+)\/(cancel|complete)$/.exec(path)
     if (appointmentAction) {
@@ -277,6 +323,49 @@ export class MockBackend {
           doctor_name: 'Dr. Kazi Ahmed',
         })
       }
+    }
+    if (path === '/billing/payment-info') return reply(PAYMENT_INFO)
+    if (path === '/billing/me/payments') {
+      if (method === 'POST') {
+        const owed = this.charges.filter((item) => item.status === 'owed').reduce((sum, item) => sum + item.amount_bdt, 0)
+        const created = { ...this.newPayment(body, owed, null), purpose: 'doctor_dues' as const }
+        this.payments.push(created)
+        return reply(created, 201)
+      }
+      return reply(this.payments)
+    }
+    if (path === '/admin/payments') {
+      const view = url.searchParams.get('view') ?? 'pending'
+      const all = [
+        ...this.payments,
+        ...this.appointments.flatMap((item) => (item.payment ? [item.payment] : [])),
+      ].map((payment) => ({
+        ...payment,
+        payer_id: 'p1',
+        payer_name: 'Demo Patient Karim',
+        payer_phone: '01710000002',
+        doctor_name: 'Dr. Kazi Ahmed',
+        appointment_start: null,
+        appointment_status: null,
+      }))
+      const items = all.filter((item) =>
+        view === 'pending' ? item.status === 'pending' : view === 'refunds' ? item.refund_bdt && !item.refunded_at : true
+      )
+      return reply({ items, total: items.length, limit: 25, offset: 0 })
+    }
+    const paymentAction = /^\/admin\/payments\/([^/]+)\/(verify|reject|refund)$/.exec(path)
+    if (paymentAction) {
+      const all = [...this.payments, ...this.appointments.flatMap((item) => (item.payment ? [item.payment] : []))]
+      const found = all.find((item) => item.id === paymentAction[1])
+      if (!found) return reply({ detail: 'Payment not found' }, 404)
+      if (paymentAction[2] === 'refund') {
+        found.refund_transaction_id = String(body.transaction_id).toUpperCase()
+        found.refunded_at = new Date().toISOString()
+      } else {
+        found.status = paymentAction[2] === 'verify' ? 'verified' : 'rejected'
+        found.review_note = (body.note as string | null) ?? null
+      }
+      return reply(found)
     }
     if (path.startsWith('/billing/me')) {
       const owed = this.charges.filter((item) => item.status === 'owed')

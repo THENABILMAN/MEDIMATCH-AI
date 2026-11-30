@@ -10,6 +10,7 @@ import 'package:medimatch/auth/auth_screens.dart';
 import 'package:medimatch/patient/appointments_screen.dart';
 import 'package:medimatch/patient/doctor_detail_screen.dart';
 import 'package:medimatch/patient/doctor_search_screen.dart';
+import 'package:medimatch/patient/pay_deposit_screen.dart';
 import 'package:medimatch/widgets/common.dart';
 
 final soon = DateTime.now().add(const Duration(days: 2)).toUtc().toIso8601String();
@@ -147,7 +148,8 @@ void main() {
         ..on('GET /doctors/d1/slots', (_) => [
               {'id': 'slot1', 'start_time': soon, 'end_time': later, 'is_booked': false},
             ])
-        ..on('POST /appointments', (_) => {'id': 'a1'});
+        ..on('POST /appointments', (_) => {'id': 'a1', 'status': 'pending_payment', 'deposit_bdt': 80})
+        ..on('GET /billing/payment-info', (_) => {'pay_to_number': '019xxxxxxxx', 'deposit_percent': 10, 'patient_refund_percent': 50, 'refund_hours': 24});
       await tester.pumpWidget(app(const DoctorDetailScreen(doctorId: 'd1')));
       await tester.pumpAndSettle();
 
@@ -162,6 +164,11 @@ void main() {
 
       final booking = server.requests.singleWhere((r) => r.method == 'POST');
       expect(jsonDecode(booking.body), {'slot_id': 'slot1'});
+
+      // Booking holds the time and moves straight on to paying the deposit
+      expect(find.text('Pay your deposit'), findsOneWidget);
+      expect(find.text('019xxxxxxxx'), findsOneWidget);
+      expect(find.text('৳80'), findsOneWidget);
     });
 
     testWidgets('a directory doctor cannot be booked in the app', (tester) async {
@@ -224,6 +231,57 @@ void main() {
       await tester.pumpWidget(app(const Scaffold(body: Center(child: GoogleButton()))));
       expect(find.text('Continue with Google'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a patient sends the transaction ID for a held appointment', (tester) async {
+      tester.view.physicalSize = const Size(1080, 3000);
+      addTearDown(tester.view.reset);
+      server
+        ..on('GET /billing/payment-info', (_) => {'pay_to_number': '019xxxxxxxx', 'deposit_percent': 10, 'patient_refund_percent': 50, 'refund_hours': 24})
+        ..on('POST /appointments/a1/payment', (_) => {'id': 'a1', 'status': 'pending_payment'});
+      final held = Appointment.fromJson({'id': 'a1', 'status': 'pending_payment', 'deposit_bdt': 150, 'start_time': soon});
+      await tester.pumpWidget(app(PayDepositScreen(appointment: held)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Nagad'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Your Nagad number'), '01812 345678');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Transaction ID'), '8n7a 6d5ekl');
+      await tester.ensureVisible(find.text('Send for checking'));
+      await tester.tap(find.text('Send for checking'));
+      await tester.pumpAndSettle();
+
+      final sent = jsonDecode(server.requests.singleWhere((r) => r.method == 'POST').body);
+      expect(sent, {'method': 'nagad', 'sender_number': '01812345678', 'transaction_id': '8N7A6D5EKL'});
+    });
+
+    testWidgets('a bad transaction ID is refused before it is sent', (tester) async {
+      tester.view.physicalSize = const Size(1080, 3000);
+      addTearDown(tester.view.reset);
+      server.on('GET /billing/payment-info', (_) => {'pay_to_number': '019xxxxxxxx'});
+      final held = Appointment.fromJson({'id': 'a1', 'status': 'pending_payment', 'deposit_bdt': 150});
+      await tester.pumpWidget(app(PayDepositScreen(appointment: held)));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Your bKash number'), '01712345678');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Transaction ID'), 'ab');
+      await tester.ensureVisible(find.text('Send for checking'));
+      await tester.tap(find.text('Send for checking'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter the ID exactly as your app shows it'), findsOneWidget);
+      expect(server.requests.where((r) => r.method == 'POST'), isEmpty);
+    });
+
+    testWidgets('a held appointment asks for its deposit', (tester) async {
+      server.on('GET /appointments/me', (_) => [
+            {'id': 'a1', 'status': 'pending_payment', 'deposit_bdt': 150, 'start_time': soon, 'hold_expires_at': soon, 'doctor': {'full_name': 'Dr. A', 'specialties': []}},
+            {'id': 'a2', 'status': 'cancelled', 'start_time': soon, 'doctor': {'full_name': 'Dr. B', 'specialties': []},
+             'payment': {'id': 'p', 'amount_bdt': 150, 'method': 'nagad', 'transaction_id': 'X', 'status': 'verified', 'refund_bdt': 75, 'refund_due_by': soon}},
+          ]);
+      await tester.pumpWidget(app(const AppointmentsScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Waiting for deposit'), findsOneWidget);
+      expect(find.text('Pay deposit'), findsOneWidget);
+      expect(find.textContaining('৳75 will be refunded'), findsOneWidget);
     });
 
     testWidgets('the logo draws', (tester) async {

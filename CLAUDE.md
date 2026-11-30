@@ -109,6 +109,12 @@ python backend/scripts/purge_expired.py
 # Charge this month's doctor subscriptions. Run daily, each month is charged once
 python backend/scripts/bill_subscriptions.py
 
+# Make 1,000 directory doctors bookable partners with fees and chamber times, or undo it
+python backend/scripts/make_partner_doctors.py --dry-run
+python backend/scripts/make_partner_doctors.py
+python backend/scripts/make_partner_doctors.py --top-up   # Next 14 days of times. start.ps1 runs it
+python backend/scripts/make_partner_doctors.py --undo
+
 # Import the owner's doctor directory from "doctor db/", which is private and never committed
 python backend/scripts/import_directory.py --dry-run
 python backend/scripts/import_directory.py
@@ -253,6 +259,13 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
   - Self-harm has its own fixed message in `prompts/safety_messages.yaml`. It needs review by a mental-health professional and a native Bangla speaker. `CRISIS_HELPLINES` is empty until the owner verifies numbers
   - API changes are additive: `chips` and `safety_kind`. The web shows the assistant's chips, a calm `CrisisNotice` for self-harm, and "Show me doctors now"
   - `docs/CONVERSATION_EVAL.md` is incomplete: 2 of 45 scenarios ran before the Groq daily limit stopped it. Rules plus model recall on unseen phrases has not been measured
+- [x] **Phase 5i: bKash and Nagad Payments**
+  - Migrations `00016` and `00017`: appointments wait in `pending_payment` while the patient pays a 10% deposit, a `payments` table holds every transaction ID, and locked functions handle booking, paying, checking, cancelling and refunds
+  - Money is sent by hand to `PAYMENT_NUMBER` and an admin checks each transaction ID. A time is held 30 minutes for the deposit. A patient who cancels a confirmed visit gets 50% of the deposit back within 24 hours; a doctor's or admin's cancellation returns all of it
+  - Doctors pay what they owe the same way. Prices were set to ৳50 per completed appointment or ৳1,500 a month
+  - `listing_source = 'partner'`: doctors without an account who show as verified and can be booked. `backend/scripts/make_partner_doctors.py` makes 1,000 of them with fees and experience from their job title and weekly chamber times, and can undo it
+  - Routes: `GET /billing/payment-info`, `POST /appointments/{id}/payment`, `GET|POST /billing/me/payments`, `GET /admin/payments`, `POST /admin/payments/{id}/verify|reject|refund`. Web: `/appointments/{id}/pay`, `/admin/payments`, a pay form on `/doctor/billing`. Mobile: the deposit screen and payment state on appointments
+  - 939 backend tests on local Supabase, 66 Vitest, 131 Playwright and 19 Flutter tests pass
 - [ ] **Phase 6: Mobile App & Production Deployment**
   - [x] Flutter app in `mobile/` (Flutter 3.50, `material_ui`): patients chat with Medi, see emergency and crisis alerts, find doctors, book, and manage appointments; doctors manage appointments, open times and their practice profile. Admins use the web
   - [x] Same API and Supabase sign-in as the web app, same black and white design with violet for AI, MediMatch launcher icon. Directory doctors show "Not yet verified" and cannot be booked
@@ -263,6 +276,9 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
 ---
 
 ## Decisions Log
+- **2026-11-30**: On the owner's instruction, 1,000 directory doctors become `partner` listings that show as verified and can be booked, with fees and missing experience made up from their job title. This overrides rule 5 for those doctors only, for the university project. The other 6,537 stay "Not yet verified".
+- **2026-11-30**: Payments are checked by hand because bKash and Nagad give no API here. A transaction ID can be used once across every payment, and nobody can check their own. Patients cannot cancel while a payment is being checked, so money is never in flight for a cancelled visit.
+- **2026-11-30**: An unpaid hold is released whenever someone books or looks at open times, rather than by a scheduled job, so the project needs nothing extra running.
 - **2026-11-30**: Built the mobile app in Flutter with no state library: a `ChangeNotifier` for sign-in and `FutureBuilder` screens, so it stays easy to explain. Settings come from `env.json` through `--dart-define-from-file`, never from code.
 - **2026-11-24**: On the owner's instruction, replaced Pinecone with MongoDB vector search and Groq with a small local Hugging Face model. The entries below about Groq, Pinecone, routing, `STRICT_SAFETY` and the output guard describe earlier versions.
 - **2026-11-24**: The assistant now talks and asks until it is sure what is wrong (confidence 80 after at least 3 questions, at most 8), then asks the city and shows doctors. It names the likely condition for a doctor to confirm. Rule-based 999 and self-harm messages stay.

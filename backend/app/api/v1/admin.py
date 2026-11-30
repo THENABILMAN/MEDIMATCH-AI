@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, status
 
@@ -18,6 +18,13 @@ from app.schemas.doctor import (
     AuditLogPaginatedResponse,
     SpecialtyCreate,
     SpecialtyUpdate,
+)
+from app.schemas.payment import (
+    AdminPayment,
+    AdminPaymentPage,
+    PaymentRejection,
+    PaymentReview,
+    RefundSent,
 )
 from app.schemas.profile import SpecialtyRead, UserMeResponse
 from app.schemas.responses import (
@@ -39,8 +46,57 @@ from app.services.admin_service import (
     update_specialty,
 )
 from app.services.billing_service import list_charges, settle_charge, update_pricing
+from app.services.payment_service import admin_list, refund_sent, review
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
+
+
+# ------------------------------------------------------------------------------
+# Payments
+# ------------------------------------------------------------------------------
+
+
+@router.get(
+    "/payments", response_model=AdminPaymentPage, summary="Payments to check, and refunds due"
+)
+def admin_list_payments(
+    view: Literal["pending", "refunds", "all"] = Query(default="pending"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    _admin: UserMeResponse = Depends(require_admin),
+) -> AdminPaymentPage:
+    return admin_list(view, limit, offset)
+
+
+@router.post("/payments/{id}/verify", response_model=AdminPayment, summary="The money arrived")
+def admin_verify_payment(
+    id: UuidStr,
+    body: PaymentReview,
+    admin: UserMeResponse = Depends(require_admin),
+) -> AdminPayment:
+    return review(admin.id, id, approve=True, note=body.note)
+
+
+@router.post(
+    "/payments/{id}/reject", response_model=AdminPayment, summary="The money did not arrive"
+)
+def admin_reject_payment(
+    id: UuidStr,
+    body: PaymentRejection,
+    admin: UserMeResponse = Depends(require_admin),
+) -> AdminPayment:
+    return review(admin.id, id, approve=False, note=body.note)
+
+
+@router.post(
+    "/payments/{id}/refund", response_model=AdminPayment, summary="Record a refund as sent"
+)
+def admin_refund_payment(
+    id: UuidStr,
+    body: RefundSent,
+    admin: UserMeResponse = Depends(require_admin),
+) -> AdminPayment:
+    return refund_sent(admin.id, id, body.transaction_id)
 
 
 # ------------------------------------------------------------------------------

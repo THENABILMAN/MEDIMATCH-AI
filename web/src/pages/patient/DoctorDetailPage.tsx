@@ -67,9 +67,9 @@ function BookingPanel({ doctorId, doctorName, fee }: { doctorId: string; doctorN
     if (!slot) return
     setFailure(null)
     try {
-      await book.mutateAsync(slot.id)
-      toast(t('booking.booked', { doctor: doctorName, time: formatDateTime(slot.start_time, i18n.language) }))
-      navigate('/appointments')
+      const appointment = await book.mutateAsync(slot.id)
+      toast(t('booking.held', { doctor: doctorName, time: formatDateTime(slot.start_time, i18n.language) }))
+      navigate(`/appointments/${appointment.id}/pay`)
     } catch (error) {
       setConfirming(false)
       setFailure(errorMessage(error, t))

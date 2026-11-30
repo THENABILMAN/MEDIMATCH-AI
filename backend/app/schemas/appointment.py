@@ -4,6 +4,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 
 from app.models.enums import AppointmentStatus
 from app.schemas.common import UuidStr
+from app.schemas.payment import Payment
 
 
 class SlotCreate(BaseModel):
@@ -60,8 +61,8 @@ class AppointmentDoctorInfo(BaseModel):
     id: str
     full_name: str
     clinic_name: str | None = None
-    city: str
-    consultation_fee: float = 0.0
+    city: str | None = None
+    consultation_fee: float | None = None
     specialties: list[str] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
@@ -88,5 +89,9 @@ class AppointmentResponse(BaseModel):
     end_time: datetime | None = None
     doctor: AppointmentDoctorInfo | None = None
     patient: AppointmentPatientInfo | None = None
+    deposit_bdt: int | None = None
+    hold_expires_at: datetime | None = None
+    cancelled_by: str | None = None
+    payment: Payment | None = None
 
     model_config = ConfigDict(from_attributes=True)

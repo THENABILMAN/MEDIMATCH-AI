@@ -4,6 +4,7 @@ import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'pay_deposit_screen.dart';
 
 /// A patient's appointments, or a doctor's when `forDoctor` is set.
 class AppointmentsScreen extends StatelessWidget {
@@ -117,6 +118,25 @@ class _AppointmentCardState extends State<_AppointmentCard> {
                 Text(formatDateTime(a.start!), style: const TextStyle(fontWeight: FontWeight.w600)),
               ]),
             ],
+            if (!widget.forDoctor) _PaymentLine(appointment: a),
+            if (a.status == 'pending_payment' && !widget.forDoctor) ...[
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, children: [
+                if (a.needsDeposit)
+                  FilledButton(
+                    onPressed: () async {
+                      final paid = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(builder: (_) => PayDepositScreen(appointment: a)),
+                      );
+                      if (paid == true) await widget.onChanged();
+                    },
+                    child: const Text('Pay deposit'),
+                  ),
+                if (a.needsDeposit && !started)
+                  OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Cancel')),
+              ]),
+            ],
             if (a.status == 'booked') ...[
               const SizedBox(height: 12),
               Wrap(spacing: 8, children: [
@@ -132,6 +152,47 @@ class _AppointmentCardState extends State<_AppointmentCard> {
           ]),
         ),
       ),
+    );
+  }
+}
+
+
+/// Where the deposit stands, including any refund.
+class _PaymentLine extends StatelessWidget {
+  const _PaymentLine({required this.appointment});
+
+  final Appointment appointment;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = appointment;
+    final p = a.payment;
+    final (String text, Color color) = switch (p) {
+      null when a.needsDeposit && a.holdExpiresAt != null => (
+          'Pay ${formatFee(a.depositBdt?.toDouble())} by ${formatTime(a.holdExpiresAt!)} to keep this time.',
+          Palette.warning
+        ),
+      null when a.cancelledBy == 'system' => ('Released because the deposit was not paid in time.', Palette.muted),
+      null => ('', Palette.muted),
+      Payment(status: 'pending') => (
+          'Deposit ${formatFee(p.amountBdt.toDouble())} by ${p.methodName} is being checked.',
+          Palette.warning
+        ),
+      Payment(status: 'rejected') => (p.reviewNote ?? 'The payment could not be found.', Palette.danger),
+      Payment(refundBdt: final int refund, refundedAt: final DateTime _) => (
+          '${formatFee(refund.toDouble())} refunded, ID ${p.refundTransactionId}.',
+          Palette.success
+        ),
+      Payment(refundBdt: final int refund, refundDueBy: final DateTime due) => (
+          '${formatFee(refund.toDouble())} will be refunded by ${formatDateTime(due)}.',
+          Palette.warning
+        ),
+      _ => ('Deposit ${formatFee(p.amountBdt.toDouble())} paid by ${p.methodName}.', Palette.success),
+    };
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
     );
   }
 }

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useChooseBillingPlan, useMyBilling } from '../../api/hooks'
+import { useChooseBillingPlan, useMyBilling, useMyPayments, usePayDues } from '../../api/hooks'
 import { ChargeStatusBadge, chargeLabel } from '../../components/domain/billing'
+import { PaymentForm } from '../../components/domain/payment-form'
+import { PaymentLine } from '../../components/domain/payment-status'
 import { PageHeader } from '../../components/layout/page-header'
 import { RadioGroup } from '../../components/ui/choice'
 import { ConfirmDialog } from '../../components/ui/dialog'
@@ -12,13 +14,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { useToast } from '../../components/ui/toast'
 import { errorMessage } from '../../lib/errors'
 import { formatCurrency, formatDate } from '../../lib/format'
-import type { BillingPlan } from '../../types'
+import type { BillingPlan, PaymentSubmission } from '../../types'
 
 export default function DoctorBillingPage() {
   const { t, i18n } = useTranslation()
   const { toast } = useToast()
   const billing = useMyBilling()
   const choose = useChooseBillingPlan()
+  const myPayments = useMyPayments()
+  // A list, even if the request failed or is still loading
+  const payments = Array.isArray(myPayments.data) ? myPayments.data : []
+  const payDues = usePayDues()
   const [pending, setPending] = useState<BillingPlan | null>(null)
 
   const money = (amount: number) => formatCurrency(amount, i18n.language)
@@ -31,6 +37,15 @@ export default function DoctorBillingPage() {
       await choose.mutateAsync(pending)
       toast(t('billing.planSaved', { plan: t(`billing.plan.${pending}.title`) }))
       setPending(null)
+    } catch (error) {
+      toast(errorMessage(error, t), 'error')
+    }
+  }
+
+  async function sendDues(payment: PaymentSubmission) {
+    try {
+      await payDues.mutateAsync(payment)
+      toast(t('payment.sent'))
     } catch (error) {
       toast(errorMessage(error, t), 'error')
     }
@@ -94,6 +109,31 @@ export default function DoctorBillingPage() {
           <p className="body-6 mt-2 text-muted">{t('billing.howToPay')}</p>
         </section>
       </div>
+
+      {owed > 0 && !payments.some((payment) => payment.status === 'pending') && (
+        <section aria-labelledby="pay-title" className="mt-6 rounded-xl border border-border bg-surface p-4 md:p-6">
+          <h2 id="pay-title" className="heading-6 mb-4">
+            {t('payment.duesTitle', { amount: money(owed) })}
+          </h2>
+          <PaymentForm amount={owed} submitLabel={t('payment.submitDues')} onSubmit={sendDues} />
+        </section>
+      )}
+
+      {payments.length > 0 && (
+        <section aria-labelledby="payments-title" className="mt-8">
+          <h2 id="payments-title" className="heading-5 mb-3">
+            {t('payment.historyTitle')}
+          </h2>
+          <ul className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4">
+            {payments.map((payment) => (
+              <li key={payment.id} className="flex flex-wrap items-baseline justify-between gap-2">
+                <PaymentLine payment={payment} />
+                <span className="body-6 text-muted">{formatDate(payment.created_at, i18n.language)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="charges-title" className="mt-8">
         <h2 id="charges-title" className="heading-5 mb-3">

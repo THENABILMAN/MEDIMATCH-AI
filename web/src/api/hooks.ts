@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueries, useQueryClient } from '@tanstack/react-query'
 import type {
+  AdminPaymentView,
   BillingPricing,
   ChargeStatus,
   DoctorProfileInput,
   DoctorSearchParams,
+  PaymentSubmission,
   TableParams,
   VerificationStatus,
 } from '../types'
@@ -27,6 +29,9 @@ export const keys = {
   pricing: ['billing', 'pricing'] as const,
   myBilling: ['billing', 'me'] as const,
   adminCharges: ['admin', 'charges'] as const,
+  paymentInfo: ['payments', 'info'] as const,
+  myPayments: ['payments', 'mine'] as const,
+  adminPayments: ['admin', 'payments'] as const,
 }
 
 export function useSpecialties() {
@@ -232,5 +237,57 @@ export function useSettleCharge() {
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: ChargeStatus }) => api.admin.settleCharge(id, status),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.adminCharges }),
+  })
+}
+
+export function usePaymentInfo() {
+  return useQuery({ queryKey: keys.paymentInfo, queryFn: api.payments.info, staleTime: 10 * 60 * 1000 })
+}
+
+export function usePayDeposit() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, payment }: { id: string; payment: PaymentSubmission }) => api.appointments.payDeposit(id, payment),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.appointments }),
+  })
+}
+
+export function useMyPayments() {
+  return useQuery({ queryKey: keys.myPayments, queryFn: api.payments.mine })
+}
+
+export function usePayDues() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.payments.payDues,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.myPayments })
+      void client.invalidateQueries({ queryKey: keys.myBilling })
+    },
+  })
+}
+
+export function useAdminPayments(params: { view: AdminPaymentView; limit: number; offset: number }) {
+  return useQuery({
+    queryKey: [...keys.adminPayments, params],
+    queryFn: () => api.payments.adminList(params),
+    placeholderData: (previous) => previous,
+  })
+}
+
+export type PaymentDecision =
+  | { id: string; action: 'verify'; note?: string }
+  | { id: string; action: 'reject'; note: string }
+  | { id: string; action: 'refund'; transactionId: string }
+
+export function usePaymentDecision() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (decision: PaymentDecision) => {
+      if (decision.action === 'verify') return api.payments.verify(decision.id, decision.note)
+      if (decision.action === 'reject') return api.payments.reject(decision.id, decision.note)
+      return api.payments.refund(decision.id, decision.transactionId)
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.adminPayments }),
   })
 }

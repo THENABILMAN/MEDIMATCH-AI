@@ -79,6 +79,19 @@ class Settings(BaseSettings):
         default=0.10, description="Weight for upcoming appointment availability"
     )
 
+    # bKash and Nagad payments, checked by an admin. Set the real number in .env, never in code
+    PAYMENT_NUMBER: str = Field(default="019xxxxxxxx", description="Where all money is sent")
+    DEPOSIT_PERCENT: int = Field(
+        default=10, ge=1, le=100, description="Share of the fee a patient pays"
+    )
+    PATIENT_REFUND_PERCENT: int = Field(
+        default=50, ge=0, le=100, description="Share of the deposit returned when a patient cancels"
+    )
+    PAYMENT_HOLD_MINUTES: int = Field(
+        default=30, ge=5, description="How long a time is held unpaid"
+    )
+    REFUND_HOURS: int = Field(default=24, ge=1, description="When a refund must be sent by")
+
     # Number shown in every emergency alert
     EMERGENCY_NUMBER: str = Field(default="999", min_length=2, max_length=15, pattern=r"^\d+$")
 

@@ -22,8 +22,42 @@ test('patient goes from chat to recommendations to a booking', async ({ page }) 
   await page.getByRole('button', { name: 'Book This Slot' }).click()
   await page.getByRole('button', { name: 'Confirm Booking' }).click()
 
-  await expect(page).toHaveURL(/\/appointments/)
-  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'Dr. Kazi Ahmed' })).toHaveCount(2)
+  // The time is held while the 10% deposit is paid by bKash or Nagad
+  await expect(page).toHaveURL(/\/appointments\/[^/]+\/pay/)
+  await expect(page.getByText('019xxxxxxxx')).toBeVisible()
+  await page.getByLabel('Nagad').click()
+  await page.getByLabel('Your Nagad number').fill('01812345678')
+  await page.getByLabel('Transaction ID').fill('8n7a6d5ekl')
+  await page.getByRole('button', { name: 'Send for checking' }).click()
+
+  await expect(page).toHaveURL(/\/appointments$/)
+  const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Being checked' })
+  await expect(row).toContainText('Dr. Kazi Ahmed')
+  await expect(row).toContainText('8N7A6D5EKL')
+  expect(problems).toEqual([])
+})
+
+test('an admin verifies a deposit, then records a refund', async ({ page }) => {
+  const problems = trackProblems(page)
+  const backend = await setup(page, { role: 'admin' })
+  const payment = backend.newPayment({ method: 'bkash', sender_number: '01712345678', transaction_id: 'TX12345678' }, 150, 'a1')
+  backend.payments.push(payment)
+  await page.goto('/admin/payments')
+
+  await expect(page.getByRole('cell', { name: 'TX12345678 bKash · 01712345678' })).toBeVisible()
+  await page.getByRole('button', { name: 'Verify' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Verify' }).click()
+  await expect(page.getByText('Nothing to check')).toBeVisible()
+  expect(payment.status).toBe('verified')
+
+  payment.refund_bdt = 75
+  payment.refund_due_by = new Date(Date.now() + 86400000).toISOString()
+  await page.getByRole('tab', { name: 'Refunds due' }).click()
+  await page.getByRole('button', { name: 'Record refund' }).click()
+  await page.getByRole('dialog').getByLabel('Refund transaction ID').fill('rf1234567')
+  await page.getByRole('dialog').getByRole('button', { name: 'Record refund' }).click()
+  await expect(page.getByText('No refunds due')).toBeVisible()
+  expect(payment.refund_transaction_id).toBe('RF1234567')
   expect(problems).toEqual([])
 })
 

@@ -76,6 +76,11 @@ if ([int]"0$count" -eq 0) {
     Ok "$count doctors indexed"
 }
 
+Step 'Open times for partner doctors'
+Push-Location (Join-Path $Root 'backend')
+& $Python scripts\make_partner_doctors.py --top-up 2>&1 | Select-Object -Last 1 | ForEach-Object { Write-Host "  $_" }
+Pop-Location
+
 Step 'API (port 8000)'
 if (Test-Port 8000) {
     Ok 'Already running'

@@ -85,3 +85,6 @@ web/test-results/
 
 # Private doctor data collected by the owner. Never commit it
 /doctor db/
+
+# Local backups of live data
+backups/

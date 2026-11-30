@@ -7,7 +7,7 @@ from pathlib import Path
 
 import psycopg2
 import pytest
-from conftest import STACK, create_mock_jwt
+from conftest import STACK, confirm_appointment, create_mock_jwt
 from psycopg2 import errors
 
 from app.core.config import settings
@@ -80,6 +80,7 @@ def test_cannot_complete_an_appointment_before_it_starts(client, doctor_headers,
 
 def test_cannot_complete_twice(client, doctor_headers, patient):
     appointment = book(client, patient, make_slot()).json()
+    confirm_appointment(client, appointment["id"], patient["headers"])
     backdate(appointment["id"])
     url = f"/appointments/{appointment['id']}/complete"
     assert client.post(url, headers=doctor_headers).status_code == 200
@@ -498,6 +499,7 @@ def test_admin_sees_all_appointments_and_doctor_sees_their_own(
     client, admin_token, doctor_headers, patient
 ):
     appointment = book(client, patient, make_slot()).json()
+    confirm_appointment(client, appointment["id"], patient["headers"])
     assert client.get("/appointments/me", headers=headers(admin_token)).status_code == 200
     rows = client.get("/appointments/me?status=booked", headers=doctor_headers).json()
     assert appointment["id"] in [row["id"] for row in rows]

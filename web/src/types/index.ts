@@ -1,6 +1,6 @@
 export type UserRole = 'patient' | 'doctor' | 'admin'
 export type VerificationStatus = 'pending' | 'approved' | 'rejected' | 'suspended'
-export type AppointmentStatus = 'booked' | 'cancelled' | 'completed'
+export type AppointmentStatus = 'pending_payment' | 'booked' | 'cancelled' | 'completed'
 
 export interface Specialty {
   id: string
@@ -31,7 +31,7 @@ export interface DoctorProfile {
   specialty_text?: string | null
 }
 
-export type ListingSource = 'registered' | 'directory'
+export type ListingSource = 'registered' | 'directory' | 'partner'
 
 export interface UserProfile {
   id: string
@@ -108,8 +108,8 @@ export interface Appointment {
     id: string
     full_name: string
     clinic_name?: string | null
-    city: string
-    consultation_fee: number
+    city: string | null
+    consultation_fee: number | null
     specialties: string[]
   } | null
   patient?: {
@@ -118,7 +118,60 @@ export interface Appointment {
     phone?: string | null
     email?: string | null
   } | null
+  /** Taka the patient pays by bKash or Nagad to confirm the visit */
+  deposit_bdt?: number | null
+  /** When an unpaid hold is released. Null once a transaction ID was sent */
+  hold_expires_at?: string | null
+  cancelled_by?: 'patient' | 'doctor' | 'admin' | 'system' | null
+  payment?: Payment | null
 }
+
+export type PaymentMethod = 'bkash' | 'nagad'
+export type PaymentStatus = 'pending' | 'verified' | 'rejected'
+
+export interface Payment {
+  id: string
+  purpose: 'appointment_deposit' | 'doctor_dues'
+  appointment_id: string | null
+  amount_bdt: number
+  method: PaymentMethod
+  sender_number: string
+  transaction_id: string
+  status: PaymentStatus
+  review_note: string | null
+  reviewed_at: string | null
+  refund_bdt: number | null
+  refund_due_by: string | null
+  refund_transaction_id: string | null
+  refunded_at: string | null
+  created_at: string
+}
+
+export interface PaymentSubmission {
+  method: PaymentMethod
+  sender_number: string
+  transaction_id: string
+}
+
+export interface PaymentInfo {
+  pay_to_number: string
+  methods: PaymentMethod[]
+  deposit_percent: number
+  patient_refund_percent: number
+  hold_minutes: number
+  refund_hours: number
+}
+
+export interface AdminPayment extends Payment {
+  payer_id: string
+  payer_name: string | null
+  payer_phone: string | null
+  doctor_name: string | null
+  appointment_start: string | null
+  appointment_status: AppointmentStatus | null
+}
+
+export type AdminPaymentView = 'pending' | 'refunds' | 'all'
 
 export type SafetyKind = 'physical' | 'self_harm'
 

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'pay_deposit_screen.dart';
+
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
@@ -54,10 +56,14 @@ class _DetailsState extends State<_Details> {
     if (!ok || !mounted) return;
     setState(() => _booking = true);
     try {
-      await Api.instance.book(slot.id);
+      final appointment = await Api.instance.book(slot.id);
       if (!mounted) return;
-      showMessage(context, 'Booked. See it in Appointments.');
-      Navigator.pop(context, true);
+      showMessage(context, 'Your time is held. Pay the deposit to confirm it.');
+      await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(builder: (_) => PayDepositScreen(appointment: appointment)),
+      );
+      if (mounted) Navigator.pop(context, true);
     } on ApiError catch (error) {
       if (!mounted) return;
       showMessage(context, error.message);

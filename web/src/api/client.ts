@@ -1,6 +1,8 @@
 import { supabase } from '../lib/supabase'
 import type {
   AdminBillingCharge,
+  AdminPayment,
+  AdminPaymentView,
   AdminDoctor,
   AdminPatient,
   Appointment,
@@ -19,6 +21,9 @@ import type {
   DoctorSearchResult,
   MyBilling,
   Page,
+  Payment,
+  PaymentInfo,
+  PaymentSubmission,
   Specialty,
   TableParams,
   UserProfile,
@@ -152,6 +157,21 @@ export const api = {
     cancel: (id: string, reason?: string) =>
       request<Appointment>(`/appointments/${id}/cancel`, json('POST', { reason: reason || null })),
     complete: (id: string) => request<Appointment>(`/appointments/${id}/complete`, json('POST')),
+    payDeposit: (id: string, payment: PaymentSubmission) =>
+      request<Appointment>(`/appointments/${id}/payment`, json('POST', payment)),
+  },
+
+  payments: {
+    info: () => request<PaymentInfo>('/billing/payment-info'),
+    mine: () => request<Payment[]>('/billing/me/payments'),
+    payDues: (payment: PaymentSubmission) => request<Payment>('/billing/me/payments', json('POST', payment)),
+    adminList: (params: { view: AdminPaymentView; limit: number; offset: number }) =>
+      request<Page<AdminPayment>>(`/admin/payments${query(params)}`),
+    verify: (id: string, note?: string) =>
+      request<AdminPayment>(`/admin/payments/${id}/verify`, json('POST', { note: note || null })),
+    reject: (id: string, note: string) => request<AdminPayment>(`/admin/payments/${id}/reject`, json('POST', { note })),
+    refund: (id: string, transactionId: string) =>
+      request<AdminPayment>(`/admin/payments/${id}/refund`, json('POST', { transaction_id: transactionId })),
   },
 
   billing: {

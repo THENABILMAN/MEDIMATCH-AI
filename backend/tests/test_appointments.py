@@ -2,7 +2,7 @@ import concurrent.futures
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import create_mock_jwt
+from conftest import confirm_appointment, create_mock_jwt
 from fastapi import status
 from fastapi.testclient import TestClient
 
@@ -50,6 +50,17 @@ def cleanup_test_slots():
         admin_client.table("availability_slots").delete().eq(
             "doctor_id", DEMO_DOCTOR_PROFILE_ID
         ).gte("start_time", (now_utc + timedelta(days=15)).isoformat()).execute()
+
+
+def remove_appointments(admin_client, slot_id: str) -> None:
+    """Payments keep their appointment, so they go first."""
+    rows = (
+        admin_client.table("appointments").select("id").eq("slot_id", slot_id).execute().data or []
+    )
+    ids = [row["id"] for row in rows]
+    if ids:
+        admin_client.table("payments").delete().in_("appointment_id", ids).execute()
+    admin_client.table("appointments").delete().eq("slot_id", slot_id).execute()
 
 
 def test_doctor_create_list_and_delete_slot(client: TestClient, doctor_headers: dict):
@@ -198,8 +209,9 @@ def test_atomic_booking_lifecycle_and_cancellation(
         app_data = book_res.json()
         appointment_id = app_data["id"]
         assert app_data["slot_id"] == slot_id
-        assert app_data["status"] == AppointmentStatus.BOOKED.value
+        assert app_data["status"] == AppointmentStatus.PENDING_PAYMENT.value
         assert "Dr. Tanvir Hasan" in app_data["doctor"]["full_name"]
+        confirm_appointment(client, appointment_id, patient_headers)
 
         # 3. Doctor cannot delete a booked slot
         del_res = client.delete(f"/doctors/me/slots/{slot_id}", headers=doctor_headers)
@@ -235,7 +247,7 @@ def test_atomic_booking_lifecycle_and_cancellation(
     finally:
         admin_client = get_supabase_admin_client()
         if admin_client:
-            admin_client.table("appointments").delete().eq("slot_id", slot_id).execute()
+            remove_appointments(admin_client, slot_id)
             admin_client.table("availability_slots").delete().eq("id", slot_id).execute()
 
 
@@ -261,6 +273,7 @@ def test_doctor_complete_appointment(
         book_res = client.post("/appointments", headers=patient_headers, json={"slot_id": slot_id})
         assert book_res.status_code == status.HTTP_201_CREATED
         app_id = book_res.json()["id"]
+        confirm_appointment(client, app_id, patient_headers)
 
         # Patient attempts to complete -> 403 Forbidden
         p_comp = client.post(f"/appointments/{app_id}/complete", headers=patient_headers)
@@ -284,7 +297,7 @@ def test_doctor_complete_appointment(
     finally:
         admin_client = get_supabase_admin_client()
         if admin_client:
-            admin_client.table("appointments").delete().eq("slot_id", slot_id).execute()
+            remove_appointments(admin_client, slot_id)
             admin_client.table("availability_slots").delete().eq("id", slot_id).execute()
 
 
@@ -325,7 +338,7 @@ def test_unauthorized_user_cannot_cancel_appointment(
     finally:
         admin_client = get_supabase_admin_client()
         if admin_client:
-            admin_client.table("appointments").delete().eq("slot_id", slot_id).execute()
+            remove_appointments(admin_client, slot_id)
             admin_client.table("availability_slots").delete().eq("id", slot_id).execute()
 
 
@@ -385,7 +398,7 @@ def test_concurrency_20_simultaneous_bookings(
             admin_client.table("appointments")
             .select("*")
             .eq("slot_id", slot_id)
-            .eq("status", "booked")
+            .in_("status", ["pending_payment", "booked"])
             .execute()
         )
         assert len(db_apps.data) == 1
@@ -395,5 +408,5 @@ def test_concurrency_20_simultaneous_bookings(
 
     finally:
         # Cleanup appointment and slot
-        admin_client.table("appointments").delete().eq("slot_id", slot_id).execute()
+        remove_appointments(admin_client, slot_id)
         admin_client.table("availability_slots").delete().eq("id", slot_id).execute()

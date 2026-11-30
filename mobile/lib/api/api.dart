@@ -138,7 +138,24 @@ class Api {
 
   // Appointments
 
-  Future<void> book(String slotId) => _send('POST', '/appointments', body: {'slot_id': slotId});
+  /// Holds the time. It is confirmed once the deposit is paid and checked.
+  Future<Appointment> book(String slotId) async =>
+      Appointment.fromJson(await _send('POST', '/appointments', body: {'slot_id': slotId}) as Json);
+
+  Future<PaymentInfo> paymentInfo() async =>
+      PaymentInfo.fromJson(await _send('GET', '/billing/payment-info') as Json);
+
+  Future<Appointment> payDeposit(
+    String appointmentId, {
+    required String method,
+    required String senderNumber,
+    required String transactionId,
+  }) async =>
+      Appointment.fromJson(await _send('POST', '/appointments/$appointmentId/payment', body: {
+        'method': method,
+        'sender_number': senderNumber.replaceAll(RegExp(r'[\s-]'), ''),
+        'transaction_id': transactionId.replaceAll(' ', '').toUpperCase(),
+      }) as Json);
 
   Future<List<Appointment>> myAppointments() async => (await _send('GET', '/appointments/me') as List)
       .map((item) => Appointment.fromJson(item as Json))

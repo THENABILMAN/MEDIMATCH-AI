@@ -6,6 +6,7 @@ import type { Appointment, AppointmentStatus } from '../../types'
 import { Badge, type BadgeProps } from '../ui/badge'
 
 const STATUS_TONE: Record<AppointmentStatus, BadgeProps['tone']> = {
+  pending_payment: 'warning',
   booked: 'primary',
   completed: 'success',
   cancelled: 'neutral',
@@ -17,9 +18,11 @@ interface AppointmentRowProps {
   detail: string
   actions?: ReactNode
   featured?: boolean
+  /** A line under the status, such as where the deposit stands */
+  note?: ReactNode
 }
 
-export function AppointmentRow({ appointment, title, detail, actions, featured }: AppointmentRowProps) {
+export function AppointmentRow({ appointment, title, detail, actions, featured, note }: AppointmentRowProps) {
   const { t, i18n } = useTranslation()
   const { start_time: start } = appointment
   return (
@@ -41,6 +44,7 @@ export function AppointmentRow({ appointment, title, detail, actions, featured }
         <Badge tone={STATUS_TONE[appointment.status]} className="mt-1">
           {t(`appointments.status.${appointment.status}`)}
         </Badge>
+        {note && <div className="mt-2">{note}</div>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </li>
