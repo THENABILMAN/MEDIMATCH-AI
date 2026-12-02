@@ -198,6 +198,24 @@ void main() {
       expect(find.text('Not yet verified'), findsOneWidget);
     });
 
+    testWidgets('a patient searches doctors by name', (tester) async {
+      final queries = <String?>[];
+      server
+        ..on('GET /doctors/search', (request) {
+          queries.add(request.url.queryParameters['q']);
+          return {'items': [doctorJson()], 'page': 1, 'total_pages': 1, 'total': 1};
+        })
+        ..on('GET /specialties', (_) => []);
+      await tester.pumpWidget(app(DoctorSearchScreen(onBooked: () {})));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('doctor-query')), '  Rahman  ');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+
+      expect(queries, [null, 'Rahman']);
+    });
+
     testWidgets('a patient cancels an upcoming appointment', (tester) async {
       server
         ..on('GET /appointments/me', (_) => [

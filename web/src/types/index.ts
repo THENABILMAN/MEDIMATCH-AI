@@ -245,6 +245,8 @@ export interface DoctorSearchResult {
 }
 
 export interface DoctorSearchParams {
+  /** Words to find in the doctor's name, hospital, job title or specialty */
+  q?: string
   specialty?: string
   city?: string
   max_fee?: number

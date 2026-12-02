@@ -1,3 +1,4 @@
+import { MagnifyingGlass } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
 import { useDoctorSearch, useSpecialties, useDoctorsSlots } from '../../api/hooks'
 import { nextOpenSlot } from '../../lib/slots'
@@ -39,6 +40,7 @@ export default function DoctorSearchPage() {
   const { params, set } = useUrlState()
   const specialties = useSpecialties()
 
+  const q = params.get('q') ?? ''
   const specialty = params.get('specialty') ?? ''
   const city = params.get('city') ?? ''
   const maxFee = params.get('max_fee') ?? ''
@@ -46,6 +48,7 @@ export default function DoctorSearchPage() {
   const page = Math.max(1, Number(params.get('page')) || 1)
 
   const search = useDoctorSearch({
+    q: q || undefined,
     specialty: specialty || undefined,
     city: city || undefined,
     max_fee: Number(maxFee) > 0 ? Number(maxFee) : undefined,
@@ -64,6 +67,38 @@ export default function DoctorSearchPage() {
   return (
     <div className="page-gutter py-6 md:py-8">
       <PageHeader title={t('search.title')} description={t('search.description')} />
+
+      <form
+        role="search"
+        className="mb-4 flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const text = new FormData(event.currentTarget).get('q')
+          setFilter({ q: typeof text === 'string' ? text.trim() : '' })
+        }}
+      >
+        <div className="relative flex-1">
+          <MagnifyingGlass aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
+          <Input
+            key={q}
+            type="search"
+            name="q"
+            aria-label={t('search.query')}
+            placeholder={t('search.queryPlaceholder')}
+            autoComplete="off"
+            maxLength={100}
+            defaultValue={q}
+            className="h-12 pl-10 md:h-12"
+            onChange={(event) => {
+              // Clearing the box with its own x button shows every doctor again
+              if (event.target.value === '' && q) setFilter({ q: '' })
+            }}
+          />
+        </div>
+        <Button type="submit" className="h-12">
+          {t('search.submit')}
+        </Button>
+      </form>
 
       <FilterBar activeCount={activeCount} onClear={() => setFilter({ specialty: '', city: '', max_fee: '', sort_by: '' })}>
         <Field label={t('search.specialty')}>
@@ -142,10 +177,10 @@ export default function DoctorSearchPage() {
             title={t('search.emptyTitle')}
             description={t('search.emptyBody')}
             action={
-              activeCount > 0 ? (
+              activeCount > 0 || q ? (
                 <Button
                   variant="secondary"
-                  onClick={() => setFilter({ specialty: '', city: '', max_fee: '', sort_by: '' })}
+                  onClick={() => setFilter({ q: '', specialty: '', city: '', max_fee: '', sort_by: '' })}
                 >
                   {t('filters.clear')}
                 </Button>

@@ -124,8 +124,9 @@ class Api {
       .map((item) => Specialty.fromJson(item as Json))
       .toList();
 
-  Future<DoctorPage> searchDoctors({String? specialty, String? city, int page = 1}) async =>
+  Future<DoctorPage> searchDoctors({String? query, String? specialty, String? city, int page = 1}) async =>
       DoctorPage.fromJson(await _send('GET', '/doctors/search', query: {
+        if (query != null && query.isNotEmpty) 'q': query,
         if (specialty != null && specialty.isNotEmpty) 'specialty': specialty,
         if (city != null && city.isNotEmpty) 'city': city,
         'page': '$page',

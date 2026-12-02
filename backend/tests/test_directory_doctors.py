@@ -98,6 +98,35 @@ def test_city_spellings_find_the_same_doctors(client: TestClient, listings):
     assert names(res) == {"Dr. Chattogram Listing"}
 
 
+def test_a_name_search_finds_the_doctor(client: TestClient, listings):
+    res = client.get("/doctors/search", params={"q": "sylhet listing", "page_size": 50})
+    assert res.status_code == 200
+    assert names(res) == {"Dr. Sylhet Listing"}
+
+
+def test_every_word_of_a_search_must_match(client: TestClient, listings):
+    res = client.get("/doctors/search", params={"q": "Chattogram Sylhet", "page_size": 50})
+    assert names(res) == set()
+
+
+def test_a_search_finds_the_hospital_and_job_title(client: TestClient, listings):
+    res = client.get(
+        "/doctors/search", params={"q": "example consultant", "specialty": "ENT", "page_size": 50}
+    )
+    assert {"Dr. Sylhet Listing", "Dr. Chattogram Listing"} <= names(res)
+
+
+def test_a_search_works_with_a_city(client: TestClient, listings):
+    res = client.get("/doctors/search", params={"q": "listing", "city": "chittagong"})
+    assert names(res) == {"Dr. Chattogram Listing"}
+
+
+@pytest.mark.parametrize("text", ["sylhet, (listing)", '"%_*\\', "a,b.c(d)"])
+def test_punctuation_in_a_search_never_breaks_it(client: TestClient, listings, text: str):
+    res = client.get("/doctors/search", params={"q": text, "page_size": 50})
+    assert res.status_code == 200
+
+
 def test_a_listing_has_its_own_page(client: TestClient, listings):
     res = client.get(f"/doctors/{listings['sylhet']}")
     assert res.status_code == 200

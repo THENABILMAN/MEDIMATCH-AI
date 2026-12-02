@@ -16,6 +16,7 @@ class DoctorSearchScreen extends StatefulWidget {
 }
 
 class _DoctorSearchScreenState extends State<DoctorSearchScreen> {
+  final _query = TextEditingController();
   final _city = TextEditingController();
   final _scroll = ScrollController();
   List<Specialty> _specialties = [];
@@ -55,7 +56,12 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen> {
       _error = null;
     });
     try {
-      final result = await Api.instance.searchDoctors(specialty: _specialty, city: _city.text.trim(), page: _page + 1);
+      final result = await Api.instance.searchDoctors(
+        query: _query.text.trim(),
+        specialty: _specialty,
+        city: _city.text.trim(),
+        page: _page + 1,
+      );
       setState(() {
         _doctors.addAll(result.items);
         _page = result.page;
@@ -76,6 +82,30 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Column(children: [
+              TextField(
+                key: const Key('doctor-query'),
+                controller: _query,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _search(),
+                decoration: InputDecoration(
+                  hintText: 'Doctor name, hospital or specialty',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: ListenableBuilder(
+                    listenable: _query,
+                    builder: (context, _) => _query.text.isEmpty
+                        ? const SizedBox.shrink()
+                        : IconButton(
+                            tooltip: 'Clear',
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              _query.clear();
+                              _search();
+                            },
+                          ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               DropdownButtonFormField<String?>(
                 initialValue: _specialty,
                 isExpanded: true,
@@ -111,7 +141,7 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen> {
     if (_doctors.isEmpty && _loading) return const Center(child: CircularProgressIndicator());
     if (_doctors.isEmpty && _error != null) return ErrorView(message: _error!, onRetry: _search);
     if (_doctors.isEmpty) {
-      return const EmptyView(icon: Icons.person_search_outlined, title: 'No doctors found', body: 'Try another specialty or city.');
+      return const EmptyView(icon: Icons.person_search_outlined, title: 'No doctors found', body: 'Check the spelling, or try fewer words or another city.');
     }
     return RefreshIndicator(
       onRefresh: _search,

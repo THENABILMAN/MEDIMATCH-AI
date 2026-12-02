@@ -233,6 +233,11 @@ def get_public_specialties() -> list[SpecialtyRead]:
     "/search", response_model=DoctorSearchResult, summary="Search verified approved doctors"
 )
 def search_doctors(
+    q: str | None = Query(
+        default=None,
+        max_length=100,
+        description="Words to find in the doctor's name, hospital, job title or specialty",
+    ),
     specialty: str | None = Query(
         default=None, max_length=100, description="Specialty name or ID filter"
     ),
@@ -258,6 +263,7 @@ def search_doctors(
     Does not leak credential files, personal phone numbers, or unapproved profiles.
     """
     return search_public_doctors(
+        q=q,
         specialty=specialty,
         city=city,
         max_fee=max_fee,

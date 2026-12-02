@@ -19,6 +19,17 @@ def any_contains_filter(column: str, values: list[str]) -> str:
     return ",".join(f"{column}.ilike.{contains_pattern(v)}" for v in values)
 
 
+MAX_SEARCH_WORDS = 5
+
+
+def search_words(text: str | None) -> list[str]:
+    """The words of a free-text search. Characters that would break a PostgREST or() go."""
+    if not text:
+        return []
+    cleaned = "".join(" " if ch in ',()"' else ch for ch in text)
+    return [w for w in cleaned.split() if w][:MAX_SEARCH_WORDS]
+
+
 def contains_pattern(text: str) -> str:
     """Builds a case-insensitive "contains" pattern that matches user text literally.
 

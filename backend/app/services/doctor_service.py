@@ -7,8 +7,10 @@ from postgrest import SyncPostgrestClient
 
 from app.core.supabase import (
     any_contains_filter,
+    contains_pattern,
     get_supabase_admin_client,
     get_supabase_client,
+    search_words,
 )
 from app.models.enums import VerificationStatus
 from app.schemas.doctor import (
@@ -398,7 +400,12 @@ def _specialty_ids_matching(client: Any, specialty: str) -> list[str]:
     ]
 
 
+# Free-text search looks in these columns of public_doctors
+TEXT_SEARCH_COLUMNS = ("full_name", "clinic_name", "designation", "specialty_text")
+
+
 def search_public_doctors(
+    q: str | None = None,
     specialty: str | None = None,
     city: str | None = None,
     max_fee: float | None = None,
@@ -441,6 +448,11 @@ def search_public_doctors(
     spellings = city_spellings(city)
     if spellings:
         query = query.or_(any_contains_filter("city", spellings))
+    # Every word must appear in the name, hospital, job title or listed specialty
+    for word in search_words(q):
+        query = query.or_(
+            ",".join(f"{column}.ilike.{contains_pattern(word)}" for column in TEXT_SEARCH_COLUMNS)
+        )
     if max_fee is not None:
         query = query.lte("consultation_fee", max_fee)
     if min_experience is not None:

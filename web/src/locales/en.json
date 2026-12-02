@@ -301,6 +301,9 @@
   "search": {
     "title": "Find a doctor",
     "description": "Doctors our team has verified are marked. Others are listed from a public directory.",
+    "query": "Search doctors",
+    "queryPlaceholder": "Doctor name, hospital or specialty",
+    "submit": "Search",
     "specialty": "Specialty",
     "anySpecialty": "Any specialty",
     "noSpecialty": "No matching specialty",
@@ -315,8 +318,8 @@
     "sortExperience": "Most experienced",
     "resultCount_one": "{{count}} doctor",
     "resultCount_other": "{{count}} doctors",
-    "emptyTitle": "No doctors match these filters",
-    "emptyBody": "Try a different city or a higher fee, or ask the assistant to help you."
+    "emptyTitle": "No doctors match your search",
+    "emptyBody": "Check the spelling, try fewer words or a different city, or ask the assistant to help you."
   },
   "booking": {
     "title": "Book an appointment",
