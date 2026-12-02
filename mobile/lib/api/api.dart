@@ -194,4 +194,88 @@ class Api {
       });
 
   Future<void> deleteSlot(String id) => _send('DELETE', '/doctors/me/slots/$id');
+
+  // Records between a doctor and a patient
+
+  Future<List<MedicalRecord>> myRecords() async => (await _send('GET', '/records/me') as List)
+      .map((item) => MedicalRecord.fromJson(item as Json))
+      .toList();
+
+  Future<int> unreadRecords() async => (await _send('GET', '/records/me/unread') as Json)['unread'] as int? ?? 0;
+
+  /// A patient opening a record marks it read.
+  Future<MedicalRecord> record(String id) async => MedicalRecord.fromJson(await _send('GET', '/records/$id') as Json);
+
+  Future<MedicalRecord> saveRecord({
+    String? id,
+    required String patientId,
+    String? appointmentId,
+    required String diagnosis,
+    required List<Medicine> medicines,
+    required List<LabTest> tests,
+    required String advice,
+    DateTime? followUp,
+    required String privateNote,
+  }) async {
+    final body = {
+      'diagnosis': diagnosis,
+      'medicines': medicines.map((m) => m.toJson()).toList(),
+      'tests': tests.map((t) => t.toJson()).toList(),
+      'advice': advice,
+      'follow_up_date': followUp == null
+          ? null
+          : '${followUp.year.toString().padLeft(4, '0')}-${followUp.month.toString().padLeft(2, '0')}-${followUp.day.toString().padLeft(2, '0')}',
+      'private_note': privateNote,
+    };
+    final json = id == null
+        ? await _send('POST', '/records', body: {...body, 'patient_id': patientId, 'appointment_id': appointmentId})
+        : await _send('PUT', '/records/$id', body: body);
+    return MedicalRecord.fromJson(json as Json);
+  }
+
+  Future<MedicalRecord> sendRecord(String id) async =>
+      MedicalRecord.fromJson(await _send('POST', '/records/$id/send') as Json);
+
+  Future<MedicalRecord> correctRecord(String id) async =>
+      MedicalRecord.fromJson(await _send('POST', '/records/$id/correct') as Json);
+
+  Future<void> deleteRecord(String id) => _send('DELETE', '/records/$id');
+
+  Future<String> reportUrl(String reportId) async =>
+      (await _send('GET', '/records/reports/$reportId/url') as Json)['url'] as String;
+
+  /// Sends a photo or PDF of a test result to the doctor who wrote the record.
+  Future<void> uploadReport(String recordId, {required List<int> bytes, required String fileName, String? note}) async {
+    final request = http.MultipartRequest('POST', Uri.parse('${Config.apiBaseUrl}/records/$recordId/reports'));
+    final token = _token();
+    request.headers.addAll({
+      if (token != null) 'Authorization': 'Bearer $token',
+      'ngrok-skip-browser-warning': '1',
+    });
+    request.files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
+    if (note != null && note.trim().isNotEmpty) request.fields['note'] = note.trim();
+
+    final http.Response response;
+    try {
+      response = await http.Response.fromStream(await _http.send(request).timeout(const Duration(seconds: 120)));
+    } catch (_) {
+      throw ApiError(0, "Can't reach MediMatch. Check your connection and try again.");
+    }
+    if (response.statusCode >= 400) {
+      Object? data;
+      try {
+        data = jsonDecode(utf8.decode(response.bodyBytes));
+      } on FormatException {
+        data = null;
+      }
+      throw ApiError(response.statusCode, _detail(data, response.statusCode));
+    }
+  }
+
+  Future<List<PatientSummary>> myPatients() async => (await _send('GET', '/doctors/me/patients') as List)
+      .map((item) => PatientSummary.fromJson(item as Json))
+      .toList();
+
+  Future<PatientDetail> patient(String id) async =>
+      PatientDetail.fromJson(await _send('GET', '/doctors/me/patients/$id') as Json);
 }

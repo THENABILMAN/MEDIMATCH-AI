@@ -266,6 +266,14 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
   - `listing_source = 'partner'`: doctors without an account who show as verified and can be booked. `backend/scripts/make_partner_doctors.py` makes 1,000 of them with fees and experience from their job title and weekly chamber times, and can undo it
   - Routes: `GET /billing/payment-info`, `POST /appointments/{id}/payment`, `GET|POST /billing/me/payments`, `GET /admin/payments`, `POST /admin/payments/{id}/verify|reject|refund`. Web: `/appointments/{id}/pay`, `/admin/payments`, a pay form on `/doctor/billing`. Mobile: the deposit screen and payment state on appointments
   - 939 backend tests on local Supabase, 66 Vitest, 131 Playwright and 19 Flutter tests pass
+- [x] **Phase 5j: Patient Records**
+  - Migration `00018`: `medical_records` (diagnosis, medicines, tests, advice, follow up), `medical_record_notes` (the doctor's private note, in its own table so no patient policy can reach it), `test_reports` and the private `test-reports` bucket
+  - A doctor writes only for a patient with a booked or completed visit with them, and the database trigger refuses anything else. An unpaid hold is not a visit
+  - Drafts are invisible to the patient. A sent record never changes or disappears; a mistake is fixed by a correction that replaces it, once
+  - Patients open records (which marks them read), print or save them as PDF on the web, and upload photos or PDFs of test results. The doctor sees new reports flagged
+  - Routes: `POST /records`, `PUT|DELETE /records/{id}`, `POST /records/{id}/send|correct|reports`, `GET /records/me`, `GET /records/me/unread`, `GET /records/{id}`, `GET /records/reports/{id}/url`, `GET /doctors/me/patients`, `GET /doctors/me/patients/{id}`. Web: `/records`, `/records/:id`, `/doctor/patients`, `/doctor/patients/:id`, `/doctor/records/new`, `/doctor/records/:id`. Mobile: a Records tab for patients with an unread badge and camera upload, a Patients tab and record editor for doctors
+  - Partner and directory doctors have no account, so only registered doctors can write records
+  - 967 backend tests on local Supabase, 72 Vitest, 152 Playwright and 23 Flutter tests pass
 - [ ] **Phase 6: Mobile App & Production Deployment**
   - [x] Flutter app in `mobile/` (Flutter 3.50, `material_ui`): patients chat with Medi, see emergency and crisis alerts, find doctors, book, and manage appointments; doctors manage appointments, open times and their practice profile. Admins use the web
   - [x] Same API and Supabase sign-in as the web app, same black and white design with violet for AI, MediMatch launcher icon. Directory doctors show "Not yet verified" and cannot be booked
@@ -276,6 +284,8 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
 ---
 
 ## Decisions Log
+- **2026-12-02**: Doctors write prescriptions, tests and advice for their own patients, and rule 3 still binds only the assistant. A doctor's private note lives in its own table rather than a column, because RLS cannot hide one column from a row the patient may read.
+- **2026-12-02**: Sent records are locked by a trigger, which lets through only changes cascading from a deleted account or visit. Corrections are new records that point at the one they replace, so what a patient was told is never rewritten.
 - **2026-11-30**: On the owner's instruction, 1,000 directory doctors become `partner` listings that show as verified and can be booked, with fees and missing experience made up from their job title. This overrides rule 5 for those doctors only, for the university project. The other 6,537 stay "Not yet verified".
 - **2026-11-30**: Payments are checked by hand because bKash and Nagad give no API here. A transaction ID can be used once across every payment, and nobody can check their own. Patients cannot cancel while a payment is being checked, so money is never in flight for a cancelled visit.
 - **2026-11-30**: An unpaid hold is released whenever someone books or looks at open times, rather than by a scheduled job, so the project needs nothing extra running.

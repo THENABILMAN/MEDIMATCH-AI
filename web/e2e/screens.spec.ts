@@ -76,6 +76,22 @@ const SCREENS: Screen[] = [
   { name: 'doctor-appointments', path: '/doctor/appointments', options: { role: 'doctor' }, ready: heading(/^Appointments$/i), act: async (page) => {
     await expect(page.getByText('Demo Patient Karim')).toBeVisible()
   } },
+  { name: 'records', path: '/records', ready: heading(/Records from your doctors/i), act: async (page) => {
+    await expect(page.getByText('New', { exact: true })).toBeVisible()
+  } },
+  { name: 'records-empty', path: '/records', options: { empty: true }, ready: heading(/Nothing from your doctors yet/i) },
+  { name: 'record', path: '/records/r1', ready: heading(/Medicines/i), act: async (page) => {
+    await expect(page.getByText('Napa Extend 665 mg')).toBeVisible()
+    await expect(page.getByText('Ask about screen time')).toHaveCount(0)
+  } },
+  { name: 'doctor-patients', path: '/doctor/patients', options: { role: 'doctor' }, ready: heading(/My patients/i), act: async (page) => {
+    await expect(page.getByText('Demo Patient Karim')).toBeVisible()
+  } },
+  { name: 'doctor-patient', path: `/doctor/patients/${'p'}`, options: { role: 'doctor' }, ready: heading(/Visits/i) },
+  { name: 'record-editor', path: '/doctor/records/new?patient=p', options: { role: 'doctor' }, ready: heading(/New record/i) },
+  { name: 'record-sent', path: '/doctor/records/r1', options: { role: 'doctor' }, ready: heading(/Sent record/i), act: async (page) => {
+    await expect(page.getByText('Ask about screen time at the next visit.')).toBeVisible()
+  } },
   { name: 'admin-queue', path: '/admin/queue?doctor=p1', options: { role: 'admin' }, ready: heading(/Dr. Jamil Pending/i) },
   { name: 'admin-doctors', path: '/admin/doctors', options: { role: 'admin' }, ready: heading(/^Doctors$/i), act: async (page) => {
     await expect(page.getByRole('table')).toBeVisible()

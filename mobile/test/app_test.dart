@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:medimatch/api/api.dart';
 import 'package:medimatch/api/models.dart';
 import 'package:medimatch/auth/auth_screens.dart';
+import 'package:medimatch/doctor/record_editor_screen.dart';
+import 'package:medimatch/patient/records_screen.dart';
 import 'package:medimatch/patient/appointments_screen.dart';
 import 'package:medimatch/patient/doctor_detail_screen.dart';
 import 'package:medimatch/patient/doctor_search_screen.dart';
@@ -31,6 +33,40 @@ Json doctorJson({String source = 'registered', Object? fee = 800}) => {
       'listing_source': source,
     };
 
+Json recordJson() => {
+      'id': 'r1',
+      'status': 'sent',
+      'doctor': {
+        'id': 'd1',
+        'full_name': 'Dr. Ayesha Rahman',
+        'specialties': ['Neurology'],
+        'qualifications': ['MBBS', 'FCPS'],
+        'clinic_name': 'Square Hospital',
+        'city': 'Dhaka',
+        'bmdc_number': 'A12345',
+      },
+      'patient': {'id': 'p1', 'full_name': 'Rima Akter'},
+      'diagnosis': 'Most likely a migraine',
+      'medicines': [
+        {'name': 'Napa 500 mg', 'dose': '1 tablet', 'frequency': '1+0+1', 'duration': '5 days', 'instructions': 'After meals'},
+      ],
+      'tests': [
+        {'name': 'CBC', 'note': ''},
+      ],
+      'advice': 'Rest and drink water.',
+      'sent_at': soon,
+      'created_at': soon,
+      'reports': [],
+    };
+
+PatientDetail patientDetail() => PatientDetail.fromJson({
+      'patient': {'id': 'p1', 'full_name': 'Rima Akter', 'visits': 1, 'records': 0, 'new_reports': 0},
+      'visits': [
+        {'appointment_id': 'a1', 'status': 'booked', 'start_time': soon},
+      ],
+      'records': [],
+    });
+
 /// A fake MediMatch API. Records every request it gets.
 class FakeServer {
   final requests = <http.Request>[];
@@ -52,6 +88,13 @@ class FakeServer {
 }
 
 Widget app(Widget child) => MaterialApp(home: child);
+
+/// A phone screen long enough that a whole form is built without scrolling.
+void tall(WidgetTester tester) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(420, 4000);
+  addTearDown(tester.view.reset);
+}
 
 void main() {
   group('models', () {
@@ -300,6 +343,63 @@ void main() {
       expect(find.text('Waiting for deposit'), findsOneWidget);
       expect(find.text('Pay deposit'), findsOneWidget);
       expect(find.textContaining('৳75 will be refunded'), findsOneWidget);
+    });
+
+    testWidgets('a patient opens a record from their doctor', (tester) async {
+      tall(tester);
+      server.on('GET /records/r1', (_) => recordJson());
+      await tester.pumpWidget(app(const RecordDetailScreen(recordId: 'r1')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dr. Ayesha Rahman'), findsOneWidget);
+      expect(find.text('Napa 500 mg'), findsOneWidget);
+      expect(find.text('1 tablet · 1+0+1 · 5 days'), findsOneWidget);
+      expect(find.text('CBC'), findsOneWidget);
+      expect(find.text('Private note'), findsNothing);
+      expect(find.byKey(const Key('report-camera')), findsOneWidget);
+    });
+
+    testWidgets('a doctor writes a prescription and sends it', (tester) async {
+      tall(tester);
+      server
+        ..on('POST /records', (request) => {...recordJson(), 'id': 'new1', 'status': 'draft', 'sent_at': null})
+        ..on('POST /records/new1/send', (_) => recordJson());
+      await tester.pumpWidget(app(RecordEditorScreen(patient: patientDetail(), appointmentId: 'a1')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('medicine-name-0')), 'Napa 500 mg');
+      await tester.enterText(find.byKey(const Key('medicine-frequency-0')), '1+0+1');
+      await tester.tap(find.widgetWithText(ActionChip, 'CBC'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Send to patient'));
+      await tester.pumpAndSettle();
+      expect(find.text('Send this to Rima Akter?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+      await tester.pumpAndSettle();
+
+      final created = jsonDecode(server.requests.firstWhere((r) => r.url.path == '/records').body) as Json;
+      expect(created['patient_id'], 'p1');
+      expect(created['appointment_id'], 'a1');
+      expect(created['medicines'], [
+        {'name': 'Napa 500 mg', 'dose': '', 'frequency': '1+0+1', 'duration': '', 'instructions': ''},
+      ]);
+      expect(created['tests'], [
+        {'name': 'CBC', 'note': ''},
+      ]);
+      expect(server.requests.any((r) => r.url.path == '/records/new1/send'), isTrue);
+    });
+
+    testWidgets('a medicine with no name is not saved', (tester) async {
+      tall(tester);
+      await tester.pumpWidget(app(RecordEditorScreen(patient: patientDetail())));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('medicine-frequency-0')), '1+0+1');
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save draft'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Give every medicine a name'), findsOneWidget);
+      expect(server.requests.where((r) => r.method == 'POST'), isEmpty);
     });
 
     testWidgets('the logo draws', (tester) async {

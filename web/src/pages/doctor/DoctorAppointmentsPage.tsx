@@ -1,3 +1,4 @@
+import { NotePencil } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -83,6 +84,17 @@ export default function DoctorAppointmentsPage() {
           <AppointmentPanel>
             {visible.map((appointment, index) => {
               const booked = appointment.status === 'booked'
+              const writeRecord = (booked || appointment.status === 'completed') && (
+                <Button asChild variant="secondary" size="sm">
+                  <Link
+                    to={`/doctor/records/new?patient=${appointment.patient_id}&appointment=${appointment.id}`}
+                    aria-label={t('records.writeForNamed', { patient: appointment.patient?.full_name ?? '' })}
+                  >
+                    <NotePencil aria-hidden className="size-4" />
+                    {t('records.write')}
+                  </Link>
+                </Button>
+              )
               return (
                 <AppointmentRow
                   key={appointment.id}
@@ -96,13 +108,16 @@ export default function DoctorAppointmentsPage() {
                         <Button size="sm" loading={complete.isPending} onClick={() => void markComplete(appointment.id)}>
                           {t('appointments.markComplete')}
                         </Button>
+                        {writeRecord}
                         {tab === 'upcoming' && (
                           <Button variant="secondary" size="sm" onClick={() => setCancelling(appointment)}>
                             {t('appointments.cancel')}
                           </Button>
                         )}
                       </>
-                    ) : undefined
+                    ) : (
+                      writeRecord || undefined
+                    )
                   }
                 />
               )

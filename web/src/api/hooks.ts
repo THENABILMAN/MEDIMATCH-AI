@@ -6,6 +6,7 @@ import type {
   DoctorProfileInput,
   DoctorSearchParams,
   PaymentSubmission,
+  RecordInput,
   TableParams,
   VerificationStatus,
 } from '../types'
@@ -32,6 +33,91 @@ export const keys = {
   paymentInfo: ['payments', 'info'] as const,
   myPayments: ['payments', 'mine'] as const,
   adminPayments: ['admin', 'payments'] as const,
+  records: ['records'] as const,
+  record: (id: string) => ['records', id] as const,
+  unreadRecords: ['records', 'unread'] as const,
+  patients: ['patients'] as const,
+  patient: (id: string) => ['patients', id] as const,
+}
+
+/* Medical records */
+
+export function useMyRecords() {
+  return useQuery({ queryKey: keys.records, queryFn: api.records.mine, staleTime: 0 })
+}
+
+export function useUnreadRecords(enabled: boolean) {
+  return useQuery({ queryKey: keys.unreadRecords, queryFn: api.records.unread, enabled, staleTime: 30 * 1000 })
+}
+
+export function useRecord(id: string | undefined) {
+  const client = useQueryClient()
+  return useQuery({
+    queryKey: keys.record(id ?? ''),
+    enabled: Boolean(id),
+    staleTime: 0,
+    queryFn: async () => {
+      const record = await api.records.get(id ?? '')
+      // Opening a record marks it read, so the list and the count change too
+      void client.invalidateQueries({ queryKey: keys.unreadRecords })
+      return record
+    },
+  })
+}
+
+export function usePatients() {
+  return useQuery({ queryKey: keys.patients, queryFn: api.records.patients, staleTime: 0 })
+}
+
+export function usePatient(id: string) {
+  return useQuery({ queryKey: keys.patient(id), queryFn: () => api.records.patient(id), staleTime: 0 })
+}
+
+/** Every change to a record refreshes the patient pages and the record itself. */
+function useRecordMutation<T, R extends { id: string }>(mutationFn: (input: T) => Promise<R>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: (record) => {
+      void client.invalidateQueries({ queryKey: keys.patients })
+      void client.invalidateQueries({ queryKey: keys.records })
+      if (record && 'id' in record) client.setQueryData(keys.record(record.id), record)
+    },
+  })
+}
+
+export function useSaveRecord() {
+  return useRecordMutation(
+    ({ id, data, patientId, appointmentId }: { id?: string; data: RecordInput; patientId: string; appointmentId?: string | null }) =>
+      id ? api.records.update(id, data) : api.records.create({ ...data, patient_id: patientId, appointment_id: appointmentId })
+  )
+}
+
+export function useSendRecord() {
+  return useRecordMutation((id: string) => api.records.send(id))
+}
+
+export function useCorrectRecord() {
+  return useRecordMutation((id: string) => api.records.correct(id))
+}
+
+export function useDeleteRecord() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.records.remove,
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.patients }),
+  })
+}
+
+export function useUploadReport(recordId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ file, note }: { file: File; note: string }) => api.records.uploadReport(recordId, file, note),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.record(recordId) })
+      void client.invalidateQueries({ queryKey: keys.records })
+    },
+  })
 }
 
 export function useSpecialties() {

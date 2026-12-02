@@ -31,6 +31,7 @@ from app.api.v1 import (
     doctors,
     health,
     recommendations,
+    records,
     users,
 )
 from app.api.v1.api import api_router
@@ -196,6 +197,7 @@ def create_app() -> FastAPI:
         billing.router,
         chat.router,
         recommendations.router,
+        records.router,
     ):
         application.include_router(router, responses=ERROR_RESPONSES)
 

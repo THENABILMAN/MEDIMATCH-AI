@@ -19,6 +19,7 @@ from app.schemas.doctor import (
     PublicDoctorRead,
 )
 from app.schemas.profile import DoctorProfileRead, SpecialtyRead, UserMeResponse
+from app.schemas.record import PatientDetail, PatientSummary
 from app.schemas.responses import CredentialLink, VerificationEvent
 from app.services.admin_service import list_specialties
 from app.services.appointment_service import (
@@ -39,6 +40,7 @@ from app.services.doctor_service import (
     search_public_doctors,
     upsert_doctor_profile,
 )
+from app.services.record_service import list_patients, patient_detail
 
 logger = logging.getLogger(__name__)
 
@@ -227,6 +229,31 @@ def delete_my_slot(
 def get_public_specialties() -> list[SpecialtyRead]:
     """Public listing of all available medical specialties."""
     return list_specialties()
+
+
+@router.get(
+    "/me/patients",
+    response_model=list[PatientSummary],
+    summary="Patients with a booked or completed visit with you",
+)
+def my_patients(
+    current_user: UserMeResponse = Depends(require_doctor),
+    db: SyncPostgrestClient = Depends(get_user_db),
+) -> list[PatientSummary]:
+    return list_patients(current_user.id, db)
+
+
+@router.get(
+    "/me/patients/{patient_id}",
+    response_model=PatientDetail,
+    summary="One of your patients, with their visits and the records you wrote",
+)
+def my_patient(
+    patient_id: UuidStr,
+    current_user: UserMeResponse = Depends(require_doctor),
+    db: SyncPostgrestClient = Depends(get_user_db),
+) -> PatientDetail:
+    return patient_detail(current_user.id, patient_id, db)
 
 
 @router.get(

@@ -9,6 +9,7 @@ from app.api.v1 import (
     doctors,
     health,
     recommendations,
+    records,
     users,
 )
 
@@ -22,3 +23,4 @@ api_router.include_router(admin.router)
 api_router.include_router(billing.router)
 api_router.include_router(chat.router)
 api_router.include_router(recommendations.router)
+api_router.include_router(records.router)

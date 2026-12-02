@@ -19,7 +19,12 @@ import type {
   DoctorProfileInput,
   DoctorSearchParams,
   DoctorSearchResult,
+  LabReport,
+  MedicalRecord,
   MyBilling,
+  PatientDetail,
+  PatientSummary,
+  RecordInput,
   Page,
   Payment,
   PaymentInfo,
@@ -162,6 +167,27 @@ export const api = {
     complete: (id: string) => request<Appointment>(`/appointments/${id}/complete`, json('POST')),
     payDeposit: (id: string, payment: PaymentSubmission) =>
       request<Appointment>(`/appointments/${id}/payment`, json('POST', payment)),
+  },
+
+  records: {
+    mine: () => request<MedicalRecord[]>('/records/me'),
+    unread: () => request<{ unread: number }>('/records/me/unread'),
+    get: (id: string) => request<MedicalRecord>(`/records/${id}`),
+    create: (data: RecordInput & { patient_id: string; appointment_id?: string | null }) =>
+      request<MedicalRecord>('/records', json('POST', data)),
+    update: (id: string, data: RecordInput) => request<MedicalRecord>(`/records/${id}`, json('PUT', data)),
+    remove: (id: string) => request<void>(`/records/${id}`, json('DELETE')),
+    send: (id: string) => request<MedicalRecord>(`/records/${id}/send`, json('POST')),
+    correct: (id: string) => request<MedicalRecord>(`/records/${id}/correct`, json('POST')),
+    uploadReport: (id: string, file: File, note: string) => {
+      const form = new FormData()
+      form.append('file', file)
+      if (note.trim()) form.append('note', note.trim())
+      return request<LabReport>(`/records/${id}/reports`, { method: 'POST', body: form })
+    },
+    reportUrl: (reportId: string) => request<{ url: string }>(`/records/reports/${reportId}/url`),
+    patients: () => request<PatientSummary[]>('/doctors/me/patients'),
+    patient: (id: string) => request<PatientDetail>(`/doctors/me/patients/${id}`),
   },
 
   payments: {

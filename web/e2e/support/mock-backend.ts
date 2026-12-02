@@ -10,6 +10,7 @@ import type {
   ChatMessage,
   DoctorCredential,
   DoctorProfile,
+  MedicalRecord,
   Payment,
   PaymentInfo,
   Specialty,
@@ -89,6 +90,56 @@ export class MockBackend {
       created_at: new Date().toISOString(),
     }
   }
+  records: MedicalRecord[] = []
+
+  newRecord(changes: Partial<MedicalRecord>): MedicalRecord {
+    return {
+      id: `r-${this.records.length + 1}`,
+      status: 'sent',
+      doctor: {
+        id: 'd0',
+        full_name: USERS.doctor.full_name,
+        specialties: ['Neurology'],
+        qualifications: ['MBBS', 'FCPS (Medicine)'],
+        clinic_name: 'Square Hospital',
+        city: 'Dhaka',
+        bmdc_number: 'A41234',
+      },
+      patient: { id: USERS.patient.id, full_name: USERS.patient.full_name },
+      appointment_id: null,
+      visit_time: '2026-11-28T04:00:00Z',
+      diagnosis: 'Most likely a migraine. No sign of anything more serious.',
+      medicines: [
+        { name: 'Napa Extend 665 mg', dose: '1 tablet', frequency: '1+0+1', duration: '5 days', instructions: 'After meals' },
+        { name: 'Domperidone 10 mg', dose: '1 tablet', frequency: '1+1+1', duration: '3 days', instructions: 'Before meals' },
+      ],
+      tests: [{ name: 'CBC', note: '' }],
+      advice: 'Sleep at regular times, drink plenty of water and keep a headache diary.',
+      follow_up_date: '2026-12-15',
+      sent_at: '2026-11-28T06:00:00Z',
+      read_at: null,
+      replaces_id: null,
+      replaced_by_id: null,
+      created_at: '2026-11-28T05:00:00Z',
+      updated_at: null,
+      reports: [],
+      ...changes,
+    }
+  }
+
+  patientSummary() {
+    return {
+      id: USERS.patient.id,
+      full_name: USERS.patient.full_name,
+      phone: '+8801711000002',
+      visits: this.appointments.length,
+      last_visit: '2026-11-28T04:00:00Z',
+      next_visit: this.appointments[0]?.start_time ?? null,
+      records: this.records.length,
+      new_reports: 1,
+    }
+  }
+
   charges: AdminBillingCharge[] = []
   chips: { label: string }[] = []
   turn = 0
@@ -144,6 +195,17 @@ export class MockBackend {
       this.slots.push({ ...slot, id: 'mine-1', doctor_id: 'd0' })
       this.slots.push({ ...this.slots[3], id: 'mine-2', doctor_id: 'd0', is_booked: true })
       this.appointments.push(appointmentFor(this.mine, this.slots[this.slots.length - 1], USERS.patient))
+    }
+    if (!options.empty && this.user.role !== 'admin') {
+      this.records.push(
+        this.newRecord({
+          id: 'r1',
+          private_note: this.user.role === 'doctor' ? 'Ask about screen time at the next visit.' : undefined,
+          reports: [
+            { id: 'rep1', record_id: 'r1', file_name: 'cbc-result.jpg', content_type: 'image/jpeg', note: 'From Popular Diagnostic', seen_at: null, created_at: '2026-11-30T06:00:00Z' },
+          ],
+        })
+      )
     }
   }
 
@@ -323,6 +385,34 @@ export class MockBackend {
           doctor_name: 'Dr. Kazi Ahmed',
         })
       }
+    }
+    if (path === '/records/me/unread') return reply({ unread: this.records.filter((item) => !item.read_at).length })
+    if (path === '/records/me') return reply(this.records.filter((item) => item.status === 'sent'))
+    if (path === '/records' && method === 'POST') {
+      const created = this.newRecord({ ...body, status: 'draft', sent_at: null } as unknown as Partial<MedicalRecord>)
+      this.records.unshift(created)
+      return reply(created, 201)
+    }
+    const recordPath = path.match(/^\/records\/([^/]+)(?:\/(send|correct))?$/)
+    if (recordPath) {
+      const record = this.records.find((item) => item.id === recordPath[1])
+      if (!record) return reply({ detail: 'Record not found' }, 404)
+      if (recordPath[2] === 'send') Object.assign(record, { status: 'sent', sent_at: new Date().toISOString() })
+      else if (recordPath[2] === 'correct') {
+        const draft = this.newRecord({ ...record, status: 'draft', sent_at: null, replaces_id: record.id })
+        this.records.unshift(draft)
+        return reply(draft)
+      } else if (method === 'PUT') Object.assign(record, body)
+      else if (this.user.role === 'patient') record.read_at ??= new Date().toISOString()
+      return reply(record)
+    }
+    if (path === '/doctors/me/patients') return reply(this.options.empty ? [] : [this.patientSummary()])
+    if (path.startsWith('/doctors/me/patients/')) {
+      return reply({
+        patient: this.patientSummary(),
+        visits: this.appointments.map((item) => ({ appointment_id: item.id, status: item.status, start_time: item.start_time })),
+        records: this.records,
+      })
     }
     if (path === '/billing/payment-info') return reply(PAYMENT_INFO)
     if (path === '/billing/me/payments') {

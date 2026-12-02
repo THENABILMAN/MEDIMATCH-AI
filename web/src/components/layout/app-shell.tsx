@@ -2,6 +2,7 @@ import { Phone, SignOut } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useUnreadRecords } from '../../api/hooks'
 import { useAuth } from '../../contexts/AuthContext'
 import { EMERGENCY_NUMBER } from '../../lib/constants'
 import { cn } from '../../lib/cn'
@@ -24,10 +25,12 @@ const NAV: Record<UserRole | 'public', NavItem[]> = {
     { to: '/chat', label: 'nav.assistant' },
     { to: '/doctors', label: 'nav.findDoctors' },
     { to: '/appointments', label: 'nav.appointments' },
+    { to: '/records', label: 'nav.records' },
     { to: '/account', label: 'nav.account' },
   ],
   doctor: [
     { to: '/doctor/appointments', label: 'nav.appointments' },
+    { to: '/doctor/patients', label: 'nav.patients' },
     { to: '/doctor/availability', label: 'nav.availability' },
     { to: '/doctor/profile', label: 'nav.profile' },
     { to: '/doctor/credentials', label: 'nav.credentials' },
@@ -87,6 +90,21 @@ function ClosingGlyph() {
   return <MenuGlyph open={open} />
 }
 
+/** A menu item's name, with how many new records wait behind it. */
+function NavLabel({ item, unread }: { item: NavItem; unread: number }) {
+  const { t } = useTranslation()
+  if (item.to !== '/records' || unread === 0) return <>{t(item.label)}</>
+  return (
+    <>
+      {t(item.label)}
+      <span className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1 caption-4 text-white tabular">
+        <span aria-hidden>{unread}</span>
+        <span className="sr-only">{t('records.unreadCount', { count: unread })}</span>
+      </span>
+    </>
+  )
+}
+
 const LINK_STEP_MS = 60
 const LINK_SEQUENCE_MS = 400
 
@@ -112,7 +130,7 @@ function SiteFooter() {
     { to: '/terms', label: 'legal.terms.link' },
   ]
   return (
-    <footer className="border-t border-border bg-surface">
+    <footer className="border-t border-border bg-surface print:hidden">
       <div className="home-gutter flex flex-col gap-4 py-8 md:flex-row md:items-center md:justify-between">
         <p className="body-6 max-w-[56ch] text-muted">{t('home.footer')}</p>
         <nav aria-label={t('nav.footer')} className="flex flex-wrap gap-x-4 gap-y-2">
@@ -135,6 +153,7 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   const items = NAV[role ?? 'public']
+  const unread = useUnreadRecords(role === 'patient').data?.unread ?? 0
   const showEmergency = !role || role === 'patient'
   const isAdmin = role === 'admin'
   const isHome = pathname === '/'
@@ -164,7 +183,7 @@ export function AppShell() {
           <nav aria-label={t('nav.main')} className="flex flex-col gap-0.5">
             {items.map((item) => (
               <NavLink key={item.to} to={item.to} className={railLink}>
-                {t(item.label)}
+                <NavLabel item={item} unread={unread} />
               </NavLink>
             ))}
           </nav>
@@ -181,7 +200,7 @@ export function AppShell() {
       <div className="flex min-h-dvh min-w-0 flex-col">
         <header
           className={cn(
-            'pointer-events-none sticky top-0 z-30 flex justify-center px-4 py-3',
+            'pointer-events-none sticky top-0 z-30 flex justify-center px-4 py-3 print:hidden',
             isAdmin && 'lg:hidden'
           )}
         >
@@ -191,7 +210,7 @@ export function AppShell() {
               <nav aria-label={t('nav.main')} className="hidden items-center gap-1 lg:flex">
                 {items.map((item) => (
                   <NavLink key={item.to} to={item.to} className={barLink}>
-                    {t(item.label)}
+                    <NavLabel item={item} unread={unread} />
                   </NavLink>
                 ))}
               </nav>
@@ -265,7 +284,7 @@ export function AppShell() {
                 style={{ animationDelay: `${index * linkDelay}ms` }}
                 onClick={() => setMenuOpen(false)}
               >
-                {t(item.label)}
+                <NavLabel item={item} unread={unread} />
               </NavLink>
             ))}
           </nav>

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api.dart';
 import '../api/models.dart';
+import '../doctor/record_editor_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'pay_deposit_screen.dart';
@@ -91,6 +92,26 @@ class _AppointmentCardState extends State<_AppointmentCard> {
     if (ok) await _run(() => Api.instance.cancelAppointment(widget.appointment.id), 'Appointment cancelled');
   }
 
+  /// Opens the record editor for this visit, once the patient's history has loaded.
+  Future<void> _writeRecord() async {
+    setState(() => _busy = true);
+    try {
+      final detail = await Api.instance.patient(widget.appointment.patientId!);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => RecordEditorScreen(patient: detail, appointmentId: widget.appointment.id),
+        ),
+      );
+    } on ApiError catch (error) {
+      if (mounted) showMessage(context, error.message);
+    } finally {
+      if (mounted && _busy) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final a = widget.appointment;
@@ -137,15 +158,21 @@ class _AppointmentCardState extends State<_AppointmentCard> {
                   OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Cancel')),
               ]),
             ],
-            if (a.status == 'booked') ...[
+            if (a.status == 'booked' || (widget.forDoctor && a.status == 'completed')) ...[
               const SizedBox(height: 12),
-              Wrap(spacing: 8, children: [
-                if (widget.forDoctor && started)
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                if (widget.forDoctor && a.status == 'booked' && started)
                   FilledButton(
                     onPressed: _busy ? null : () => _run(() => Api.instance.completeAppointment(a.id), 'Marked as completed'),
                     child: const Text('Mark completed'),
                   ),
-                if (!started)
+                if (widget.forDoctor && a.patientId != null)
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _writeRecord,
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('Write record'),
+                  ),
+                if (a.status == 'booked' && !started)
                   OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Cancel')),
               ]),
             ],

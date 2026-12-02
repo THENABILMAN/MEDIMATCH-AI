@@ -145,6 +145,7 @@ class Appointment {
   Appointment({
     required this.id,
     required this.status,
+    this.patientId,
     this.start,
     this.end,
     this.doctorName,
@@ -164,6 +165,7 @@ class Appointment {
     return Appointment(
       id: json['id'].toString(),
       status: json['status'] as String? ?? 'booked',
+      patientId: json['patient_id']?.toString(),
       start: _date(json['start_time']),
       end: _date(json['end_time']),
       doctorName: doctor?['full_name'] as String?,
@@ -183,6 +185,7 @@ class Appointment {
 
   final String id;
   final String status;
+  final String? patientId;
   final DateTime? start;
   final DateTime? end;
   final String? doctorName;
@@ -369,4 +372,207 @@ class Conversation {
   final String id;
   final String title;
   final DateTime? createdAt;
+}
+
+class Medicine {
+  Medicine({required this.name, this.dose = '', this.frequency = '', this.duration = '', this.instructions = ''});
+
+  factory Medicine.fromJson(Json json) => Medicine(
+        name: json['name'] as String? ?? '',
+        dose: json['dose'] as String? ?? '',
+        frequency: json['frequency'] as String? ?? '',
+        duration: json['duration'] as String? ?? '',
+        instructions: json['instructions'] as String? ?? '',
+      );
+
+  final String name;
+  final String dose;
+  final String frequency;
+  final String duration;
+  final String instructions;
+
+  /// "1 tablet · 1+0+1 · 7 days"
+  String get line => [dose, frequency, duration].where((part) => part.trim().isNotEmpty).join(' · ');
+
+  Json toJson() => {'name': name, 'dose': dose, 'frequency': frequency, 'duration': duration, 'instructions': instructions};
+}
+
+class LabTest {
+  LabTest({required this.name, this.note = ''});
+
+  factory LabTest.fromJson(Json json) =>
+      LabTest(name: json['name'] as String? ?? '', note: json['note'] as String? ?? '');
+
+  final String name;
+  final String note;
+
+  Json toJson() => {'name': name, 'note': note};
+}
+
+class LabReport {
+  LabReport({required this.id, required this.fileName, required this.createdAt, this.note, this.seenAt});
+
+  factory LabReport.fromJson(Json json) => LabReport(
+        id: json['id'].toString(),
+        fileName: json['file_name'] as String? ?? 'Report',
+        note: json['note'] as String?,
+        seenAt: _date(json['seen_at']),
+        createdAt: _date(json['created_at']) ?? DateTime.now(),
+      );
+
+  final String id;
+  final String fileName;
+  final String? note;
+  final DateTime? seenAt;
+  final DateTime createdAt;
+}
+
+/// A prescription, tests and advice a doctor wrote for a patient.
+class MedicalRecord {
+  MedicalRecord({
+    required this.id,
+    required this.status,
+    required this.doctorName,
+    required this.patientId,
+    required this.patientName,
+    required this.createdAt,
+    this.doctorDetails = const [],
+    this.appointmentId,
+    this.visitTime,
+    this.diagnosis,
+    this.medicines = const [],
+    this.tests = const [],
+    this.advice,
+    this.followUpDate,
+    this.sentAt,
+    this.readAt,
+    this.replacesId,
+    this.replacedById,
+    this.reports = const [],
+    this.privateNote,
+  });
+
+  factory MedicalRecord.fromJson(Json json) {
+    final doctor = json['doctor'] as Json? ?? {};
+    final patient = json['patient'] as Json? ?? {};
+    final bmdc = doctor['bmdc_number'] as String?;
+    return MedicalRecord(
+      id: json['id'].toString(),
+      status: json['status'] as String? ?? 'sent',
+      doctorName: doctor['full_name'] as String? ?? 'Doctor',
+      doctorDetails: [
+        _strings(doctor['qualifications']).join(', '),
+        _strings(doctor['specialties']).join(', '),
+        [doctor['clinic_name'], doctor['city']].whereType<String>().where((p) => p.isNotEmpty).join(', '),
+        if (bmdc != null && bmdc.isNotEmpty) 'BMDC $bmdc',
+      ].where((line) => line.isNotEmpty).toList(),
+      patientId: patient['id']?.toString() ?? '',
+      patientName: patient['full_name'] as String? ?? 'Patient',
+      appointmentId: json['appointment_id'] as String?,
+      visitTime: _date(json['visit_time']),
+      diagnosis: json['diagnosis'] as String?,
+      medicines: (json['medicines'] as List? ?? []).map((item) => Medicine.fromJson(item as Json)).toList(),
+      tests: (json['tests'] as List? ?? []).map((item) => LabTest.fromJson(item as Json)).toList(),
+      advice: json['advice'] as String?,
+      followUpDate: json['follow_up_date'] is String ? DateTime.tryParse(json['follow_up_date'] as String) : null,
+      sentAt: _date(json['sent_at']),
+      readAt: _date(json['read_at']),
+      replacesId: json['replaces_id'] as String?,
+      replacedById: json['replaced_by_id'] as String?,
+      reports: (json['reports'] as List? ?? []).map((item) => LabReport.fromJson(item as Json)).toList(),
+      privateNote: json['private_note'] as String?,
+      createdAt: _date(json['created_at']) ?? DateTime.now(),
+    );
+  }
+
+  final String id;
+  final String status;
+  final String doctorName;
+  final List<String> doctorDetails;
+  final String patientId;
+  final String patientName;
+  final String? appointmentId;
+  final DateTime? visitTime;
+  final String? diagnosis;
+  final List<Medicine> medicines;
+  final List<LabTest> tests;
+  final String? advice;
+  final DateTime? followUpDate;
+  final DateTime? sentAt;
+  final DateTime? readAt;
+  final String? replacesId;
+  final String? replacedById;
+  final List<LabReport> reports;
+  final String? privateNote;
+  final DateTime createdAt;
+
+  bool get isDraft => status == 'draft';
+
+  /// "2 medicines · 1 test · Advice"
+  String get summary => [
+        if (medicines.isNotEmpty) '${medicines.length} ${medicines.length == 1 ? 'medicine' : 'medicines'}',
+        if (tests.isNotEmpty) '${tests.length} ${tests.length == 1 ? 'test' : 'tests'}',
+        if ((advice ?? '').isNotEmpty || (diagnosis ?? '').isNotEmpty) 'Advice',
+      ].join(' · ');
+}
+
+class PatientSummary {
+  PatientSummary({
+    required this.id,
+    required this.fullName,
+    required this.visits,
+    required this.records,
+    required this.newReports,
+    this.phone,
+    this.lastVisit,
+    this.nextVisit,
+  });
+
+  factory PatientSummary.fromJson(Json json) => PatientSummary(
+        id: json['id'].toString(),
+        fullName: json['full_name'] as String? ?? 'Patient',
+        phone: json['phone'] as String?,
+        visits: json['visits'] as int? ?? 0,
+        lastVisit: _date(json['last_visit']),
+        nextVisit: _date(json['next_visit']),
+        records: json['records'] as int? ?? 0,
+        newReports: json['new_reports'] as int? ?? 0,
+      );
+
+  final String id;
+  final String fullName;
+  final String? phone;
+  final int visits;
+  final DateTime? lastVisit;
+  final DateTime? nextVisit;
+  final int records;
+  final int newReports;
+}
+
+class PatientVisit {
+  PatientVisit({required this.appointmentId, required this.status, this.start});
+
+  factory PatientVisit.fromJson(Json json) => PatientVisit(
+        appointmentId: json['appointment_id'].toString(),
+        status: json['status'] as String? ?? 'booked',
+        start: _date(json['start_time']),
+      );
+
+  final String appointmentId;
+  final String status;
+  final DateTime? start;
+}
+
+class PatientDetail {
+  PatientDetail({required this.patient, required this.visits, required this.records});
+
+  factory PatientDetail.fromJson(Json json) => PatientDetail(
+        patient: PatientSummary.fromJson(json['patient'] as Json),
+        visits: (json['visits'] as List? ?? []).map((item) => PatientVisit.fromJson(item as Json)).toList(),
+        records: (json['records'] as List? ?? []).map((item) => MedicalRecord.fromJson(item as Json)).toList(),
+      );
+
+  final PatientSummary patient;
+  final List<PatientVisit> visits;
+  final List<MedicalRecord> records;
 }

@@ -304,3 +304,89 @@ export interface AdminBillingCharge extends BillingCharge {
   doctor_id: string
   doctor_name: string | null
 }
+
+/* Medical records a doctor sends a patient */
+
+export interface Medicine {
+  name: string
+  dose: string
+  frequency: string
+  duration: string
+  instructions: string
+}
+
+export interface LabTest {
+  name: string
+  note: string
+}
+
+export interface LabReport {
+  id: string
+  record_id: string
+  file_name: string
+  content_type: string
+  note: string | null
+  seen_at: string | null
+  created_at: string
+}
+
+export interface RecordDoctor {
+  id: string
+  full_name: string
+  specialties: string[]
+  qualifications: string[]
+  clinic_name: string | null
+  city: string | null
+  bmdc_number: string | null
+}
+
+export type RecordStatus = 'draft' | 'sent'
+
+export interface MedicalRecord {
+  id: string
+  status: RecordStatus
+  doctor: RecordDoctor
+  patient: { id: string; full_name: string }
+  appointment_id: string | null
+  visit_time: string | null
+  diagnosis: string | null
+  medicines: Medicine[]
+  tests: LabTest[]
+  advice: string | null
+  follow_up_date: string | null
+  sent_at: string | null
+  read_at: string | null
+  replaces_id: string | null
+  replaced_by_id: string | null
+  created_at: string
+  updated_at: string | null
+  reports: LabReport[]
+  /** Only ever present for the doctor who wrote it */
+  private_note?: string | null
+}
+
+export interface RecordInput {
+  diagnosis: string
+  medicines: Medicine[]
+  tests: LabTest[]
+  advice: string
+  follow_up_date: string | null
+  private_note: string
+}
+
+export interface PatientSummary {
+  id: string
+  full_name: string
+  phone: string | null
+  visits: number
+  last_visit: string | null
+  next_visit: string | null
+  records: number
+  new_reports: number
+}
+
+export interface PatientDetail {
+  patient: PatientSummary
+  visits: { appointment_id: string; status: AppointmentStatus; start_time: string | null }[]
+  records: MedicalRecord[]
+}
