@@ -88,3 +88,9 @@ web/test-results/
 
 # Local backups of live data
 backups/
+
+# Local database files
+.venv/
+*.pdf
+medimatch_vectordb/
+__pycache__/
