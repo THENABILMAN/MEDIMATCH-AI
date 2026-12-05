@@ -73,7 +73,8 @@ export default function RegisterPage() {
             { value: 'doctor', label: t('auth.typeDoctor'), description: t('auth.typeDoctorHint') },
           ]}
         />
-        {accountType === 'patient' ? <GoogleSignIn /> : <p className="body-6 text-muted">{t('auth.doctorUsesEmail')}</p>}
+        {accountType === 'doctor' && <p className="body-6 text-muted">{t('auth.doctorReview')}</p>}
+        <GoogleSignIn key={accountType} asDoctor={accountType === 'doctor'} />
         <Field label={t('auth.fullName')} error={errors.full_name?.message}>
           {(control) => <Input {...control} autoComplete="name" {...register('full_name')} />}
         </Field>

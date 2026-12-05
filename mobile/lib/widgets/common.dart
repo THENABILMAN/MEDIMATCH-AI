@@ -13,9 +13,14 @@ class LogoMark extends StatelessWidget {
   final Color color;
   final Color cross;
 
+  // A list stretches its children to full width, so the mark keeps its own size and sits at the start
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(size), painter: _LogoPainter(color, cross));
+  Widget build(BuildContext context) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: SizedBox.square(dimension: size, child: CustomPaint(painter: _LogoPainter(color, cross))),
+      );
 }
 
 class _LogoPainter extends CustomPainter {
@@ -26,7 +31,7 @@ class _LogoPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 40);
+    canvas.scale(size.shortestSide / 40);
     final ring = Paint()
       ..color = color
       ..style = PaintingStyle.stroke

@@ -2,6 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, status
 
+from app.api.deps import require_patient
 from app.core.rate_limit import limit_by_ip
 from app.schemas.auth import (
     LoginRequest,
@@ -9,8 +10,10 @@ from app.schemas.auth import (
     RegisterPatientRequest,
     TokenResponse,
 )
+from app.schemas.profile import UserMeResponse
 from app.schemas.responses import RegisterResponse
 from app.services.auth_service import (
+    become_doctor_service,
     login_service,
     register_doctor_service,
     register_patient_service,
@@ -39,6 +42,15 @@ def register_patient(payload: RegisterPatientRequest) -> dict[str, Any]:
 )
 def register_doctor(payload: RegisterDoctorRequest) -> dict[str, Any]:
     return register_doctor_service(payload)
+
+
+@router.post(
+    "/become-doctor",
+    response_model=RegisterResponse,
+    summary="Make a brand-new Google sign up a doctor account, pending review",
+)
+def become_doctor(current_user: UserMeResponse = Depends(require_patient)) -> dict[str, Any]:
+    return become_doctor_service(current_user.id)
 
 
 @router.post(

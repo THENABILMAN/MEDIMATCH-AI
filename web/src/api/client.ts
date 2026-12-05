@@ -125,6 +125,7 @@ export const api = {
   auth: {
     registerPatient: (data: RegisterInput) => request<unknown>('/auth/register-patient', json('POST', data)),
     registerDoctor: (data: RegisterInput) => request<unknown>('/auth/register-doctor', json('POST', data)),
+    becomeDoctor: () => request<unknown>('/auth/become-doctor', json('POST')),
     getMe: () => request<UserProfile>('/me'),
     updateMe: (data: { full_name?: string; phone?: string; ai_consent?: boolean }) =>
       request<UserProfile>('/me', json('PATCH', data)),

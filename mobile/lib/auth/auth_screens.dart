@@ -163,15 +163,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
             if (_asDoctor) ...[
               const SizedBox(height: 12),
               const Text(
-                'Doctors register with email, so an admin can check your BMDC registration before patients see you.',
+                'An admin checks your details and BMDC registration before patients can see you.',
                 style: TextStyle(color: Palette.muted),
               ),
-            ] else ...[
-              const SizedBox(height: 20),
-              const GoogleButton(),
-              const SizedBox(height: 20),
-              const _OrDivider(),
             ],
+            const SizedBox(height: 20),
+            GoogleButton(key: ValueKey(_asDoctor), asDoctor: _asDoctor),
+            const SizedBox(height: 20),
+            const _OrDivider(),
             const SizedBox(height: 20),
             TextFormField(
               controller: _name,
@@ -209,9 +208,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
 }
 
-/// Continue with Google. Patients only: doctors register with email so they can be reviewed.
+/// Continue with Google. With [asDoctor], a brand-new account becomes a doctor account for review.
 class GoogleButton extends StatefulWidget {
-  const GoogleButton({super.key});
+  const GoogleButton({super.key, this.asDoctor = false});
+
+  final bool asDoctor;
 
   @override
   State<GoogleButton> createState() => _GoogleButtonState();
@@ -223,7 +224,7 @@ class _GoogleButtonState extends State<GoogleButton> {
   Future<void> _start() async {
     setState(() => _busy = true);
     try {
-      await AuthScope.of(context).signInWithGoogle();
+      await AuthScope.of(context).signInWithGoogle(asDoctor: widget.asDoctor);
     } catch (error) {
       if (mounted) showMessage(context, error.toString());
     } finally {

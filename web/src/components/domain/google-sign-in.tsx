@@ -5,8 +5,11 @@ import { useAuth } from '../../contexts/AuthContext'
 import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
 
-/** Signs in with Google. A new Google account becomes a patient account. */
-export function GoogleSignIn() {
+/**
+ * Signs in with Google. A new Google account is a patient, unless `asDoctor` is set: then a
+ * brand-new account becomes a doctor account waiting for review.
+ */
+export function GoogleSignIn({ asDoctor = false }: { asDoctor?: boolean }) {
   const { t } = useTranslation()
   const { loginWithGoogle } = useAuth()
   const [leaving, setLeaving] = useState(false)
@@ -16,8 +19,8 @@ export function GoogleSignIn() {
     setFailed(false)
     setLeaving(true)
     try {
-      // The browser goes to Google next, and comes back to /login signed in
-      await loginWithGoogle()
+      // The browser goes to Google next, and comes back signed in
+      await loginWithGoogle(asDoctor)
     } catch {
       setFailed(true)
       setLeaving(false)

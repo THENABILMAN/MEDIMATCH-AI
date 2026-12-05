@@ -89,6 +89,9 @@ class Api {
         if (phone != null && phone.isNotEmpty) 'phone': phone,
       });
 
+  /// Makes a brand-new Google sign up a doctor account, waiting for an admin's review.
+  Future<void> becomeDoctor() => _send('POST', '/auth/become-doctor');
+
   Future<UserProfile> me() async => UserProfile.fromJson(await _send('GET', '/me') as Json);
 
   Future<UserProfile> updateMe({String? fullName, String? phone, bool? aiConsent}) async =>

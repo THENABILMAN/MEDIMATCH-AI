@@ -11,7 +11,10 @@ interface AuthContextType {
   session: Session | null
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
-  loginWithGoogle: () => Promise<void>
+  loginWithGoogle: (asDoctor?: boolean) => Promise<void>
+  /** Something about the last sign in the person should know, such as a Google account that stayed a patient */
+  notice: string | null
+  clearNotice: () => void
   registerPatient: (data: RegisterInput) => Promise<void>
   registerDoctor: (data: RegisterInput) => Promise<void>
   logout: () => Promise<void>
@@ -20,15 +23,51 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
+// The account type chosen before leaving for Google, kept for the trip there and back
+const GOOGLE_ROLE_KEY = 'medimatch.googleRole'
+
+function rememberGoogleRole(role: 'doctor' | null) {
+  try {
+    if (role) sessionStorage.setItem(GOOGLE_ROLE_KEY, role)
+    else sessionStorage.removeItem(GOOGLE_ROLE_KEY)
+  } catch {
+    // Without storage a Google sign up stays a patient account, as before
+  }
+}
+
+/** Reads the chosen account type once, so it applies to one sign in only. */
+function takeGoogleRole(): string | null {
+  try {
+    const role = sessionStorage.getItem(GOOGLE_ROLE_KEY)
+    sessionStorage.removeItem(GOOGLE_ROLE_KEY)
+    return role
+  } catch {
+    return null
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
 
+  const [notice, setNotice] = useState<string | null>(null)
+
   const fetchProfile = useCallback(async () => {
     try {
-      setProfile(await api.auth.getMe())
+      let me = await api.auth.getMe()
+      // Google cannot carry a role, so a doctor who signed up with it is switched once back here.
+      // The profile is set only afterwards, so a doctor never lands on the patient pages first
+      if (takeGoogleRole() === 'doctor' && me.role === 'patient') {
+        try {
+          await api.auth.becomeDoctor()
+          me = await api.auth.getMe()
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : String(error))
+        }
+      }
+      setProfile(me)
     } catch (err) {
       console.warn('Failed to fetch user profile:', err)
       setProfile(null)
@@ -73,13 +112,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [fetchProfile]
   )
 
-  // Leaves for Google, which sends the browser back to /login with a session Supabase picks up
-  const loginWithGoogle = useCallback(async () => {
+  // Leaves for Google, which sends the browser back with a session Supabase picks up
+  const loginWithGoogle = useCallback(async (asDoctor = false) => {
+    rememberGoogleRole(asDoctor ? 'doctor' : null)
+    const back = asDoctor ? '/register?role=doctor' : '/login'
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: `${window.location.origin}/login`, queryParams: { prompt: 'select_account' } },
+      options: { redirectTo: `${window.location.origin}${back}`, queryParams: { prompt: 'select_account' } },
     })
-    if (error) throw new Error(error.message)
+    if (error) {
+      rememberGoogleRole(null)
+      throw new Error(error.message)
+    }
   }, [])
 
   const registerPatient = useCallback(
@@ -118,6 +162,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         login,
         loginWithGoogle,
+        notice,
+        clearNotice: () => setNotice(null),
         registerPatient,
         registerDoctor,
         logout,

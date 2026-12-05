@@ -1,8 +1,10 @@
 import logging
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.core.config import settings
 from app.core.supabase import create_auth_client, get_supabase_admin_client
 from app.models.enums import UserRole, VerificationStatus
 from app.schemas.auth import (
@@ -18,6 +20,10 @@ logger = logging.getLogger(__name__)
 
 # The same answer whatever went wrong, so this cannot be used to test which emails have accounts
 REGISTRATION_FAILED = "We could not create this account. If you already have one, please sign in."
+ALREADY_A_PATIENT = (
+    "This Google account already has a patient account, so it can't become a doctor account. "
+    "Register as a doctor with a different email."
+)
 
 
 def _require_admin_client() -> Any:
@@ -139,6 +145,46 @@ def register_doctor_service(req: RegisterDoctorRequest) -> dict[str, Any]:
         "user_id": user_id,
         "role": UserRole.DOCTOR.value,
         "verification_status": VerificationStatus.PENDING.value,
+    }
+
+
+def become_doctor_service(user_id: str) -> dict[str, Any]:
+    """Turns a brand-new patient account into a doctor account.
+
+    Google sign-in creates a patient, because the identity provider cannot carry a role. Someone
+    who chose "I'm a doctor" before going to Google is switched here, but only while the account
+    is new and has done nothing as a patient. The doctor still needs an admin's approval.
+    """
+    client = _require_admin_client()
+    rows = client.table("profiles").select("role, created_at").eq("id", user_id).execute().data
+    if not rows or rows[0]["role"] != UserRole.PATIENT.value:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Only a new patient account can become a doctor"
+        )
+
+    created = datetime.fromisoformat(str(rows[0]["created_at"]).replace("Z", "+00:00"))
+    if datetime.now(UTC) - created > timedelta(minutes=settings.NEW_ACCOUNT_ROLE_MINUTES):
+        raise HTTPException(status.HTTP_409_CONFLICT, ALREADY_A_PATIENT)
+
+    for table in ("appointments", "payments", "medical_records"):
+        column = "payer_id" if table == "payments" else "patient_id"
+        if client.table(table).select("id").eq(column, user_id).limit(1).execute().data:
+            raise HTTPException(status.HTTP_409_CONFLICT, ALREADY_A_PATIENT)
+
+    client.table("profiles").update({"role": UserRole.DOCTOR.value}).eq("id", user_id).eq(
+        "role", UserRole.PATIENT.value
+    ).execute()
+    log_audit_event(
+        actor_id=user_id,
+        action="REGISTER_DOCTOR",
+        target_type="profiles",
+        target_id=user_id,
+        metadata={"via": "google"},
+    )
+    return {
+        "message": "Your doctor account is ready. Fill in your profile so an admin can review it.",
+        "user_id": user_id,
+        "role": UserRole.DOCTOR.value,
     }
 
 

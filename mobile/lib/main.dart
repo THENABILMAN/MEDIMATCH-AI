@@ -54,6 +54,14 @@ class _Home extends StatelessWidget {
     if (auth.loading) return const _Splash();
     if (!auth.signedIn) return const WelcomeScreen();
     final profile = auth.profile;
+    final notice = auth.takeNotice();
+    if (notice != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(notice), duration: const Duration(seconds: 10), showCloseIcon: true),
+        );
+      });
+    }
     if (profile == null) {
       return Scaffold(
         body: ErrorView(message: auth.error ?? 'Could not load your account.', onRetry: auth.refresh),

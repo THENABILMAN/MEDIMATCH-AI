@@ -8,6 +8,7 @@ import { EMERGENCY_NUMBER } from '../../lib/constants'
 import { cn } from '../../lib/cn'
 import type { UserRole } from '../../types'
 import { ErrorBoundary } from '../common/ErrorBoundary'
+import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { Sheet } from '../ui/sheet'
@@ -147,7 +148,7 @@ function SiteFooter() {
 
 export function AppShell() {
   const { t } = useTranslation()
-  const { user, role, logout } = useAuth()
+  const { user, role, logout, notice, clearNotice } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -293,6 +294,20 @@ export function AppShell() {
 
         <main id="main" tabIndex={-1} className={cn('flex flex-1 flex-col outline-none', isHome && '-mt-20')}>
           <ErrorBoundary>
+            {notice && (
+              <div className="page-gutter pt-4">
+                <Banner
+                  tone="warning"
+                  action={
+                    <Button variant="ghost" size="sm" onClick={clearNotice}>
+                      {t('common.close')}
+                    </Button>
+                  }
+                >
+                  {notice}
+                </Banner>
+              </div>
+            )}
             <Outlet />
           </ErrorBoundary>
         </main>

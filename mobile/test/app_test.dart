@@ -402,6 +402,12 @@ void main() {
       expect(server.requests.where((r) => r.method == 'POST'), isEmpty);
     });
 
+    testWidgets('the logo keeps its size inside a full width list', (tester) async {
+      await tester.pumpWidget(app(Scaffold(body: ListView(children: const [LogoMark(size: 56), Text('Before you chat')]))));
+      expect(tester.getSize(find.byType(CustomPaint).last), const Size(56, 56));
+      expect(tester.getTopLeft(find.text('Before you chat')).dy, greaterThanOrEqualTo(56));
+    });
+
     testWidgets('the logo draws', (tester) async {
       await tester.pumpWidget(app(const Scaffold(body: Center(child: LogoMark(size: 64)))));
       expect(find.byType(LogoMark), findsOneWidget);

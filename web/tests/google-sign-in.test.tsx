@@ -9,6 +9,11 @@ const auth = vi.hoisted(() => ({
   signInWithOAuth: vi.fn(),
 }))
 vi.mock('../src/lib/supabase', () => ({ supabase: { auth } }))
+const api = vi.hoisted(() => ({ getMe: vi.fn(), becomeDoctor: vi.fn() }))
+vi.mock('../src/api/client', async (original) => {
+  const real = await original<typeof import('../src/api/client')>()
+  return { ...real, api: { ...real.api, auth: { ...real.api.auth, getMe: api.getMe, becomeDoctor: api.becomeDoctor } } }
+})
 // The account type choice measures itself, which jsdom cannot do
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -16,7 +21,7 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 }
 
-import { AuthProvider } from '../src/contexts/AuthContext'
+import { AuthProvider, useAuth } from '../src/contexts/AuthContext'
 import LoginPage from '../src/pages/auth/LoginPage'
 import RegisterPage from '../src/pages/auth/RegisterPage'
 
@@ -33,6 +38,7 @@ function show(page: React.ReactNode, at = '/login') {
 describe('Continue with Google', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    sessionStorage.clear()
     auth.getSession.mockResolvedValue({ data: { session: null } })
     auth.onAuthStateChange.mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } })
     auth.signInWithOAuth.mockResolvedValue({ error: null })
@@ -59,12 +65,56 @@ describe('Continue with Google', () => {
     expect(screen.getByText(/Google sign in didn’t finish/)).toBeInTheDocument()
   })
 
-  it('is offered to patients who register, but not to doctors', () => {
-    const { unmount } = show(<RegisterPage />, '/register')
-    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeInTheDocument()
-    unmount()
+  it('sends a patient who registers back to sign in, with no account type kept', async () => {
+    show(<RegisterPage />, '/register')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }))
+    await waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledOnce())
+    expect(auth.signInWithOAuth.mock.calls[0][0].options.redirectTo).toBe(`${window.location.origin}/login`)
+    expect(sessionStorage.getItem('medimatch.googleRole')).toBeNull()
+  })
+
+  it('remembers a doctor who registers with Google for the trip there and back', async () => {
     show(<RegisterPage />, '/register?role=doctor')
-    expect(screen.queryByRole('button', { name: 'Continue with Google' })).not.toBeInTheDocument()
-    expect(screen.getByText(/Doctors register with email/)).toBeInTheDocument()
+    expect(screen.getByText(/reviews your details/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }))
+    await waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledOnce())
+    expect(auth.signInWithOAuth.mock.calls[0][0].options.redirectTo).toBe(
+      `${window.location.origin}/register?role=doctor`
+    )
+    expect(sessionStorage.getItem('medimatch.googleRole')).toBe('doctor')
+  })
+
+  it('turns a doctor who came back from Google into a doctor before showing any page', async () => {
+    sessionStorage.setItem('medimatch.googleRole', 'doctor')
+    auth.getSession.mockResolvedValue({ data: { session: { access_token: 't', user: { id: 'u1' } } } })
+    api.getMe
+      .mockResolvedValueOnce({ id: 'u1', role: 'patient', full_name: 'Dr. New' })
+      .mockResolvedValueOnce({ id: 'u1', role: 'doctor', full_name: 'Dr. New' })
+    api.becomeDoctor.mockResolvedValue({})
+    show(<Role />)
+    expect(await screen.findByText('role: doctor')).toBeInTheDocument()
+    expect(api.becomeDoctor).toHaveBeenCalledOnce()
+    expect(sessionStorage.getItem('medimatch.googleRole')).toBeNull()
+  })
+
+  it('keeps an existing patient a patient and says why', async () => {
+    sessionStorage.setItem('medimatch.googleRole', 'doctor')
+    auth.getSession.mockResolvedValue({ data: { session: { access_token: 't', user: { id: 'u1' } } } })
+    api.getMe.mockResolvedValue({ id: 'u1', role: 'patient', full_name: 'Rima' })
+    api.becomeDoctor.mockRejectedValue(new Error('This Google account already has a patient account'))
+    show(<Role />)
+    expect(await screen.findByText('role: patient')).toBeInTheDocument()
+    expect(screen.getByText(/already has a patient account/)).toBeInTheDocument()
   })
 })
+
+function Role() {
+  const { role, isLoading, notice } = useAuth()
+  if (isLoading) return null
+  return (
+    <>
+      <p>role: {role}</p>
+      {notice && <p>{notice}</p>}
+    </>
+  )
+}

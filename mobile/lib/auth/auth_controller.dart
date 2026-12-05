@@ -28,6 +28,9 @@ class AuthController extends ChangeNotifier {
   bool _signingIn = false;
   bool _loading = true;
   String? _error;
+  String? _notice;
+  // The account type chosen before leaving for Google, for the trip there and back
+  String? _googleRole;
 
   UserProfile? get profile => _profile;
   bool get loading => _loading;
@@ -44,12 +47,32 @@ class AuthController extends ChangeNotifier {
 
   Future<void> refresh() async {
     try {
-      _profile = await Api.instance.me();
+      var me = await Api.instance.me();
+      // Google cannot carry a role, so a doctor who signed up with it is switched once here.
+      // The profile is set only afterwards, so a doctor never sees the patient app first
+      final wanted = _googleRole;
+      _googleRole = null;
+      if (wanted == 'doctor' && me.role == 'patient') {
+        try {
+          await Api.instance.becomeDoctor();
+          me = await Api.instance.me();
+        } on ApiError catch (error) {
+          _notice = error.message;
+        }
+      }
+      _profile = me;
       _error = null;
     } on ApiError catch (error) {
       _error = error.message;
     }
     notifyListeners();
+  }
+
+  /// Something about the last sign in the person should know. Reading it clears it.
+  String? takeNotice() {
+    final notice = _notice;
+    _notice = null;
+    return notice;
   }
 
   Future<void> signIn(String email, String password) async {
@@ -66,8 +89,10 @@ class AuthController extends ChangeNotifier {
   }
 
   /// Opens Google in the browser. Google sends the phone back to the app, already signed in.
-  /// A new Google account becomes a patient account.
-  Future<void> signInWithGoogle() async {
+  /// A new Google account is a patient, unless [asDoctor]: then a brand-new account becomes a
+  /// doctor account waiting for review.
+  Future<void> signInWithGoogle({bool asDoctor = false}) async {
+    _googleRole = asDoctor ? 'doctor' : null;
     try {
       final opened = await _auth.signInWithOAuth(
         OAuthProvider.google,
