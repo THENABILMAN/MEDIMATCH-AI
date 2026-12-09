@@ -21,9 +21,11 @@
   --color-primary-hover: #059669;
   --color-primary-pressed: #047857;
   --color-primary-tint: #064e3b;
+
+  /* Electric Violet AI Accent */
+  --color-ai: #8b5cf6;
+  --color-ai-tint: #2e1065;
   
-  --color-ai: var(--ai);
-  --color-ai-tint: var(--ai-tint);
   --color-danger: var(--danger);
   --color-danger-pressed: var(--danger-pressed);
   --color-danger-tint: var(--danger-tint);
