@@ -10,6 +10,7 @@ const STATUS_TONE: Record<AppointmentStatus, BadgeProps['tone']> = {
   booked: 'primary',
   completed: 'success',
   cancelled: 'neutral',
+  no_show: 'danger',
 }
 
 interface AppointmentRowProps {
@@ -22,9 +23,10 @@ interface AppointmentRowProps {
   note?: ReactNode
 }
 
+/** A serial shows its number first, then the day and the estimated turn. */
 export function AppointmentRow({ appointment, title, detail, actions, featured, note }: AppointmentRowProps) {
   const { t, i18n } = useTranslation()
-  const { start_time: start } = appointment
+  const { start_time: start, serial_no: serial, session_start: opens } = appointment
   return (
     <li
       className={cn(
@@ -33,10 +35,22 @@ export function AppointmentRow({ appointment, title, detail, actions, featured, 
       )}
     >
       <div className="tabular">
-        <p className={cn('', featured ? 'heading-3' : 'heading-5')}>
-          {start ? formatTime(start, i18n.language) : t('appointments.noTime')}
-        </p>
-        {start && <p className="body-6 text-muted">{formatDate(start, i18n.language)}</p>}
+        {serial ? (
+          <>
+            <p className={featured ? 'heading-3' : 'heading-5'}>{t('appointments.serial', { serial })}</p>
+            {(opens ?? start) && <p className="body-6 text-muted">{formatDate(opens ?? start ?? '', i18n.language)}</p>}
+            {start && (
+              <p className="body-6 text-muted">{t('appointments.turnAbout', { time: formatTime(start, i18n.language) })}</p>
+            )}
+          </>
+        ) : (
+          <>
+            <p className={featured ? 'heading-3' : 'heading-5'}>
+              {start ? formatTime(start, i18n.language) : t('appointments.noTime')}
+            </p>
+            {start && <p className="body-6 text-muted">{formatDate(start, i18n.language)}</p>}
+          </>
+        )}
       </div>
       <div className="min-w-0">
         <p className={cn('body-1', featured && 'heading-5')}>{title}</p>

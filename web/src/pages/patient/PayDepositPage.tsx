@@ -66,7 +66,14 @@ export default function PayDepositPage() {
           <section className="rounded-xl border border-border bg-surface p-4 md:p-6">
             <p className="body-6 text-muted">{t('payment.yourVisit')}</p>
             <p className="heading-6 mt-1">{appointment.doctor?.full_name}</p>
-            {appointment.start_time && <p className="body-3">{formatDateTime(appointment.start_time, i18n.language)}</p>}
+            {appointment.serial_no && (
+              <p className="heading-5 tabular">{t('appointments.serial', { serial: appointment.serial_no })}</p>
+            )}
+            {appointment.session_start && (
+              <p className="body-3">
+                {t('payment.chamberOpens', { time: formatDateTime(appointment.session_start, i18n.language) })}
+              </p>
+            )}
             <dl className="mt-4 grid grid-cols-[1fr_auto] gap-2 body-3">
               <dt className="text-muted">{t('payment.fee')}</dt>
               <dd className="tabular">

@@ -1,5 +1,6 @@
 import logging
 import uuid
+from datetime import date
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
@@ -10,7 +11,7 @@ from app.core.config import settings
 from app.core.rate_limit import limit_by_user
 from app.core.supabase import get_supabase_admin_client
 from app.models.enums import UserRole
-from app.schemas.appointment import SlotCreate, SlotResponse
+from app.schemas.appointment import ChamberSchedule, Closure, ClosureCreate, SerialDay
 from app.schemas.common import MAX_CONSULTATION_FEE, MAX_YEARS_EXPERIENCE, UuidStr
 from app.schemas.doctor import (
     DoctorCredentialRead,
@@ -23,10 +24,12 @@ from app.schemas.record import PatientDetail, PatientSummary
 from app.schemas.responses import CredentialLink, VerificationEvent
 from app.services.admin_service import list_specialties
 from app.services.appointment_service import (
-    create_availability_slot,
-    delete_availability_slot,
-    list_doctor_slots,
-    list_public_doctor_slots,
+    close_date,
+    get_my_schedule,
+    list_my_closures,
+    public_serial_days,
+    reopen_date,
+    save_my_schedule,
 )
 from app.services.doctor_service import (
     CREDENTIAL_BUCKET,
@@ -170,52 +173,57 @@ def get_credential_link(
     return get_credential_url(id, current_user.id, current_user.role == UserRole.ADMIN)
 
 
-@router.post(
-    "/me/slots",
-    response_model=SlotResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Create an availability slot",
-)
-def create_slot(
-    payload: SlotCreate,
+@router.get("/me/schedule", response_model=ChamberSchedule, summary="Your weekly chamber plan")
+def get_my_schedule_route(
     current_user: UserMeResponse = Depends(require_doctor),
-) -> SlotResponse:
-    """Create an availability slot for the authenticated doctor."""
-    return create_availability_slot(
-        doctor_user_id=current_user.id,
-        start_time=payload.start_time,
-        end_time=payload.end_time,
-    )
+) -> ChamberSchedule:
+    return get_my_schedule(current_user.id)
+
+
+@router.put(
+    "/me/schedule",
+    response_model=ChamberSchedule,
+    summary="Replace your weekly chamber plan",
+)
+def save_my_schedule_route(
+    payload: ChamberSchedule,
+    current_user: UserMeResponse = Depends(require_doctor),
+) -> ChamberSchedule:
+    """Serials already given keep their times. A weekday with serials still to come stays."""
+    return save_my_schedule(current_user.id, payload)
 
 
 @router.get(
-    "/me/slots", response_model=list[SlotResponse], summary="List doctor's availability slots"
+    "/me/closures", response_model=list[Closure], summary="Dates you will not sit, from today"
 )
-def get_my_slots(
-    include_booked: bool = Query(default=True, description="Whether to include booked slots"),
+def get_my_closures(
     current_user: UserMeResponse = Depends(require_doctor),
-) -> list[SlotResponse]:
-    """Retrieve all availability slots for the authenticated doctor."""
-    return list_doctor_slots(
-        doctor_user_id=current_user.id,
-        include_booked=include_booked,
-    )
+) -> list[Closure]:
+    return list_my_closures(current_user.id)
+
+
+@router.post(
+    "/me/closures",
+    response_model=list[Closure],
+    summary="Close a date. Everyone with a serial that day is cancelled and refunded in full",
+)
+def close_my_date(
+    payload: ClosureCreate,
+    current_user: UserMeResponse = Depends(require_doctor),
+) -> list[Closure]:
+    return close_date(current_user.id, payload)
 
 
 @router.delete(
-    "/me/slots/{slot_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete an availability slot",
+    "/me/closures/{closed_on}",
+    response_model=list[Closure],
+    summary="Open a closed date again",
 )
-def delete_my_slot(
-    slot_id: UuidStr,
+def reopen_my_date(
+    closed_on: date,
     current_user: UserMeResponse = Depends(require_doctor),
-) -> None:
-    """Delete an unbooked availability slot belonging to the authenticated doctor."""
-    delete_availability_slot(
-        doctor_user_id=current_user.id,
-        slot_id=slot_id,
-    )
+) -> list[Closure]:
+    return reopen_date(current_user.id, closed_on)
 
 
 # ------------------------------------------------------------------------------
@@ -312,12 +320,10 @@ def get_doctor_by_id(
 
 
 @router.get(
-    "/{id}/slots",
-    response_model=list[SlotResponse],
-    summary="Get public upcoming available slots of an approved doctor",
+    "/{id}/days",
+    response_model=list[SerialDay],
+    summary="The coming days patients can take a serial with an approved doctor",
 )
-def get_doctor_slots(
-    id: UuidStr,
-) -> list[SlotResponse]:
-    """Fetch upcoming unbooked slots for an approved doctor."""
-    return list_public_doctor_slots(doctor_id=id)
+def get_doctor_days(id: UuidStr) -> list[SerialDay]:
+    """Each day the doctor sits, when the chamber opens and how many serials are left."""
+    return public_serial_days(doctor_id=id)

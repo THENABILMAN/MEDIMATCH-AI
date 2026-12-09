@@ -75,7 +75,10 @@ class _PayFormState extends State<_PayForm> {
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(a.doctorName ?? 'Your doctor', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-              if (a.start != null) Text(formatDateTime(a.start!), style: const TextStyle(color: Palette.muted)),
+              if (a.serialNo != null)
+                Text('Serial ${a.serialNo}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              if (a.opens != null)
+                Text('Chamber opens ${formatDateTime(a.opens!)}', style: const TextStyle(color: Palette.muted)),
               const SizedBox(height: 12),
               Text('Deposit now (${widget.info.depositPercent}%)', style: const TextStyle(color: Palette.muted)),
               Text(amount, style: text.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),

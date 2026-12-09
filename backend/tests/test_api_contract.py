@@ -10,7 +10,6 @@ from app.main import app
 WEB_CLIENT = Path(__file__).resolve().parents[2] / "web" / "src" / "api" / "client.ts"
 # Deletes answer 204 with no body
 UNDOCUMENTED_BODY_OK = {
-    ("delete", "/doctors/me/slots/{slot_id}"),
     ("delete", "/records/{record_id}"),
 }
 

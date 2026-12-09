@@ -2,13 +2,19 @@
 
 import concurrent.futures
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import date
 from pathlib import Path
 
 import psycopg2
 import pytest
-from conftest import STACK, confirm_appointment, create_mock_jwt
-from psycopg2 import errors
+from conftest import (
+    STACK,
+    confirm_appointment,
+    create_mock_jwt,
+    dhaka_day,
+    next_serial_day,
+    open_chamber_now,
+)
 
 from app.core.config import settings
 from app.models.enums import UserRole
@@ -17,6 +23,7 @@ from app.search.recommend import _generate_safe_explanation
 
 DOCTOR_USER = "a0000000-0000-0000-0000-000000000003"
 DOCTOR_ID = "d0000000-0000-0000-0000-000000000000"
+SUSPENDED = "d2000000-0000-0000-0000-000000000009"
 
 
 def sql(query: str, params: tuple = ()):
@@ -49,47 +56,40 @@ def patient() -> dict:
     }
 
 
-def make_slot(days_ahead: float = 400, minutes: int = 30) -> str:
-    """Far enough ahead to miss the demo slots, with a random offset to avoid overlaps."""
-    start = datetime.now(UTC) + timedelta(days=days_ahead, minutes=uuid.uuid4().int % 500000)
-    return str(
-        sql(
-            "INSERT INTO public.availability_slots (doctor_id, start_time, end_time) VALUES (%s, %s, %s) RETURNING id",
-            (DOCTOR_ID, start, start + timedelta(minutes=minutes)),
-        )[0][0]
+def book(client, who: dict, doctor_id: str = DOCTOR_ID, day: str | None = None):
+    return client.post(
+        "/appointments",
+        headers=who["headers"],
+        json={"doctor_id": doctor_id, "visit_date": day or next_serial_day()},
     )
 
 
-def book(client, who: dict, slot: str):
-    return client.post("/appointments", headers=who["headers"], json={"slot_id": slot})
+def other_doctor() -> dict:
+    other_id = str(uuid.uuid4())
+    token = create_mock_jwt(other_id, "o@tests.invalid", UserRole.DOCTOR, "Dr. Other")
+    sql("INSERT INTO public.doctor_profiles (user_id, city) VALUES (%s, 'Dhaka')", (other_id,))
+    return headers(token)
 
 
-def backdate(appointment_id: str) -> None:
-    past = datetime.now(UTC) - timedelta(hours=2)
-    sql(
-        "UPDATE public.appointments SET scheduled_start = %s, scheduled_end = %s WHERE id = %s",
-        (past, past + timedelta(minutes=30), appointment_id),
-    )
-
-
-def test_cannot_complete_an_appointment_before_it_starts(client, doctor_headers, patient):
-    appointment = book(client, patient, make_slot()).json()
+def test_cannot_complete_an_appointment_before_the_chamber_opens(client, doctor_headers, patient):
+    appointment = book(client, patient).json()
+    confirm_appointment(client, appointment["id"], patient["headers"])
     res = client.post(f"/appointments/{appointment['id']}/complete", headers=doctor_headers)
     assert res.status_code == 400
 
 
 def test_cannot_complete_twice(client, doctor_headers, patient):
-    appointment = book(client, patient, make_slot()).json()
+    appointment = book(client, patient).json()
     confirm_appointment(client, appointment["id"], patient["headers"])
-    backdate(appointment["id"])
+    open_chamber_now(appointment["id"])
     url = f"/appointments/{appointment['id']}/complete"
     assert client.post(url, headers=doctor_headers).status_code == 200
     assert client.post(url, headers=doctor_headers).status_code == 400
 
 
-def test_cannot_cancel_an_appointment_that_has_started(client, patient):
-    appointment = book(client, patient, make_slot()).json()
-    backdate(appointment["id"])
+def test_cannot_cancel_once_the_chamber_has_opened(client, patient):
+    appointment = book(client, patient).json()
+    open_chamber_now(appointment["id"])
     res = client.post(
         f"/appointments/{appointment['id']}/cancel", headers=patient["headers"], json={}
     )
@@ -97,8 +97,9 @@ def test_cannot_cancel_an_appointment_that_has_started(client, patient):
 
 
 def test_stranger_learns_nothing_from_a_finished_appointment(client, doctor_headers, patient):
-    appointment = book(client, patient, make_slot()).json()
-    backdate(appointment["id"])
+    appointment = book(client, patient).json()
+    confirm_appointment(client, appointment["id"], patient["headers"])
+    open_chamber_now(appointment["id"])
     client.post(f"/appointments/{appointment['id']}/complete", headers=doctor_headers)
 
     stranger = headers(
@@ -114,7 +115,7 @@ def test_simultaneous_cancels_succeed_only_once(patient):
     from app.main import app
 
     client = TestClient(app)
-    appointment = book(client, patient, make_slot()).json()
+    appointment = book(client, patient).json()
     url = f"/appointments/{appointment['id']}/cancel"
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         codes = list(
@@ -127,106 +128,44 @@ def test_simultaneous_cancels_succeed_only_once(patient):
     assert set(codes) == {200, 400}
 
 
-def test_cancel_frees_the_slot_for_rebooking(client, patient):
-    slot = make_slot()
-    appointment = book(client, patient, slot).json()
-    client.post(f"/appointments/{appointment['id']}/cancel", headers=patient["headers"], json={})
-    other = {
-        "headers": headers(
-            create_mock_jwt(str(uuid.uuid4()), "o@tests.invalid", UserRole.PATIENT, "O")
-        )
-    }
-    assert book(client, other, slot).status_code == 201
+def test_after_cancelling_the_patient_can_take_a_new_serial_that_day(client, patient):
+    day = next_serial_day()
+    first = book(client, patient, day=day).json()
+    client.post(f"/appointments/{first['id']}/cancel", headers=patient["headers"], json={})
+    again = book(client, patient, day=day)
+    assert again.status_code == 201
+    assert again.json()["serial_no"] > first["serial_no"]
 
 
 def test_active_bookings_are_limited_per_patient(client, patient):
-    codes = [
-        book(client, patient, make_slot()).status_code
-        for _ in range(settings.MAX_ACTIVE_BOOKINGS + 1)
-    ]
+    codes = [book(client, patient).status_code for _ in range(settings.MAX_ACTIVE_BOOKINGS + 1)]
     assert codes[:-1] == [201] * settings.MAX_ACTIVE_BOOKINGS
     assert codes[-1] == 409
 
 
-def test_patient_cannot_hold_two_overlapping_appointments(client, patient):
-    start = datetime.now(UTC) + timedelta(days=900, minutes=uuid.uuid4().int % 500000)
-    ids = []
-    for offset in (0, 10):
-        begin = start + timedelta(minutes=offset)
-        doctor = "d0000000-0000-0000-0000-000000000000" if offset == 0 else None
-        if doctor is None:
-            doctor = sql(
-                """SELECT id FROM public.doctor_profiles
-                   WHERE verification_status = 'approved' AND id <> %s LIMIT 1""",
-                (DOCTOR_ID,),
-            )[0][0]
-        ids.append(
-            str(
-                sql(
-                    "INSERT INTO public.availability_slots (doctor_id, start_time, end_time) VALUES (%s, %s, %s) RETURNING id",
-                    (doctor, begin, begin + timedelta(minutes=30)),
-                )[0][0]
-            )
-        )
-    assert book(client, patient, ids[0]).status_code == 201
-    assert book(client, patient, ids[1]).status_code == 409
-
-
-def test_deleting_a_free_slot_keeps_past_appointment_times(client, doctor_headers, patient):
-    slot = make_slot()
-    appointment = book(client, patient, slot).json()
-    start_time = appointment["start_time"]
+def test_a_cancelled_visit_keeps_its_serial_and_time(client, patient):
+    appointment = book(client, patient).json()
     client.post(f"/appointments/{appointment['id']}/cancel", headers=patient["headers"], json={})
-    assert client.delete(f"/doctors/me/slots/{slot}", headers=doctor_headers).status_code == 204
-
     listed = client.get("/appointments/me", headers=patient["headers"]).json()
     match = next(row for row in listed if row["id"] == appointment["id"])
-    assert match["start_time"] == start_time
+    assert match["serial_no"] == appointment["serial_no"]
+    assert match["start_time"] == appointment["start_time"]
 
 
-def test_naive_slot_times_are_refused(client, doctor_headers):
-    start = (datetime.now(UTC) + timedelta(days=500)).replace(tzinfo=None)
-    res = client.post(
-        "/doctors/me/slots",
-        headers=doctor_headers,
-        json={
-            "start_time": start.isoformat(),
-            "end_time": (start + timedelta(minutes=30)).isoformat(),
-        },
+def test_a_plan_keeps_dhaka_times_as_given(client):
+    doctor = other_doctor()
+    res = client.put(
+        "/doctors/me/schedule",
+        headers=doctor,
+        json={"days": [{"weekday": 0, "start_time": "16:30", "max_serials": 10}]},
     )
-    assert res.status_code == 422
-
-
-def test_dhaka_offset_is_stored_as_the_same_instant(client, doctor_headers):
-    dhaka = timezone(timedelta(hours=6))
-    start = (datetime.now(dhaka) + timedelta(days=800, minutes=uuid.uuid4().int % 500000)).replace(
-        microsecond=0
-    )
-    res = client.post(
-        "/doctors/me/slots",
-        headers=doctor_headers,
-        json={
-            "start_time": start.isoformat(),
-            "end_time": (start + timedelta(minutes=30)).isoformat(),
-        },
-    )
-    assert res.status_code == 201
-    stored = datetime.fromisoformat(res.json()["start_time"].replace("Z", "+00:00"))
-    assert stored == start
+    assert res.status_code == 200
+    assert res.json()["days"][0]["start_time"].startswith("16:30")
 
 
 def test_match_reasons_state_the_specialty_and_experience_only():
     text = _generate_safe_explanation(["Neurology"], 10)
     assert text == "Specializes in Neurology, with 10 years of clinical experience."
-
-
-def test_short_slots_are_refused_by_the_database():
-    start = datetime.now(UTC) + timedelta(days=1000, minutes=uuid.uuid4().int % 500000)
-    with pytest.raises(errors.CheckViolation):
-        sql(
-            "INSERT INTO public.availability_slots (doctor_id, start_time, end_time) VALUES (%s, %s, %s)",
-            (DOCTOR_ID, start, start + timedelta(minutes=5)),
-        )
 
 
 def test_audit_logs_cannot_be_changed_even_by_the_service_role():
@@ -240,13 +179,13 @@ def test_audit_logs_cannot_be_changed_even_by_the_service_role():
 
 
 def test_a_patient_with_appointments_cannot_be_hard_deleted(client, patient):
-    book(client, patient, make_slot())
+    book(client, patient)
     with pytest.raises(psycopg2.Error):
         sql("DELETE FROM auth.users WHERE id = %s", (patient["id"],))
 
 
 def test_updated_at_moves_when_a_row_changes(client, patient):
-    appointment = book(client, patient, make_slot()).json()
+    appointment = book(client, patient).json()
     client.post(f"/appointments/{appointment['id']}/cancel", headers=patient["headers"], json={})
     created, updated = sql(
         "SELECT created_at, updated_at FROM public.appointments WHERE id = %s", (appointment["id"],)
@@ -323,30 +262,19 @@ def test_an_existing_database_needs_a_baseline(scratch_db, tmp_path):
 MISSING = "00000000-0000-0000-0000-000000000000"
 
 
-def test_booking_a_missing_slot_is_404(client, patient):
-    assert book(client, patient, MISSING).status_code == 404
+def test_booking_a_missing_doctor_is_refused(client, patient):
+    assert book(client, patient, doctor_id=MISSING).status_code == 400
 
 
-def test_booking_a_past_slot_is_refused(client, patient):
-    start = datetime.now(UTC) - timedelta(days=30, minutes=uuid.uuid4().int % 500000)
-    slot = sql(
-        "INSERT INTO public.availability_slots (doctor_id, start_time, end_time) VALUES (%s, %s, %s) RETURNING id",
-        (DOCTOR_ID, start, start + timedelta(minutes=30)),
-    )[0][0]
-    assert book(client, patient, str(slot)).status_code == 400
+def test_booking_a_past_day_is_refused(client, patient):
+    assert book(client, patient, day=dhaka_day(-3)).status_code == 400
 
 
 def test_booking_an_unapproved_doctor_is_refused(client, patient):
-    suspended = "d2000000-0000-0000-0000-000000000009"
-    start = datetime.now(UTC) + timedelta(days=700, minutes=uuid.uuid4().int % 500000)
-    slot = sql(
-        "INSERT INTO public.availability_slots (doctor_id, start_time, end_time) VALUES (%s, %s, %s) RETURNING id",
-        (suspended, start, start + timedelta(minutes=30)),
-    )[0][0]
-    assert book(client, patient, str(slot)).status_code == 400
+    assert book(client, patient, doctor_id=SUSPENDED).status_code == 400
 
 
-def test_the_unique_index_answers_409_if_the_row_lock_is_ever_bypassed(monkeypatch):
+def test_the_unique_index_answers_409_if_the_lock_is_ever_bypassed(monkeypatch):
     from unittest.mock import MagicMock
 
     from fastapi import HTTPException
@@ -361,7 +289,7 @@ def test_the_unique_index_answers_409_if_the_row_lock_is_ever_bypassed(monkeypat
     monkeypatch.setattr(appointment_service, "_get_client", lambda: broken)
 
     with pytest.raises(HTTPException) as exc:
-        appointment_service.book_slot_atomic("p", "s")
+        appointment_service.book_serial("p", "d", date.today())
     assert exc.value.status_code == 409
 
 
@@ -377,7 +305,7 @@ def test_other_database_errors_are_not_reported_as_conflicts(monkeypatch):
     monkeypatch.setattr(appointment_service, "_get_client", lambda: broken)
 
     with pytest.raises(APIError):
-        appointment_service.book_slot_atomic("p", "s")
+        appointment_service.book_serial("p", "d", date.today())
 
 
 def test_an_empty_procedure_result_is_an_error(monkeypatch):
@@ -392,7 +320,7 @@ def test_an_empty_procedure_result_is_an_error(monkeypatch):
     monkeypatch.setattr(appointment_service, "_get_client", lambda: empty)
 
     with pytest.raises(HTTPException) as exc:
-        appointment_service.book_slot_atomic("p", "s")
+        appointment_service.book_serial("p", "d", date.today())
     assert exc.value.status_code == 500
 
 
@@ -408,18 +336,14 @@ def test_completing_a_missing_appointment_is_404(client, doctor_headers):
 
 
 def test_only_the_assigned_doctor_can_complete(client, patient):
-    appointment = book(client, patient, make_slot()).json()
-    backdate(appointment["id"])
-
-    other_id = str(uuid.uuid4())
-    token = create_mock_jwt(other_id, "o@tests.invalid", UserRole.DOCTOR, "Dr. Other")
-    sql("INSERT INTO public.doctor_profiles (user_id, city) VALUES (%s, 'Dhaka')", (other_id,))
-    res = client.post(f"/appointments/{appointment['id']}/complete", headers=headers(token))
+    appointment = book(client, patient).json()
+    open_chamber_now(appointment["id"])
+    res = client.post(f"/appointments/{appointment['id']}/complete", headers=other_doctor())
     assert res.status_code == 403
 
 
 def test_the_doctor_can_cancel_their_appointment(client, doctor_headers, patient):
-    appointment = book(client, patient, make_slot()).json()
+    appointment = book(client, patient).json()
     res = client.post(
         f"/appointments/{appointment['id']}/cancel", headers=doctor_headers, json={"reason": "Away"}
     )
@@ -428,16 +352,13 @@ def test_the_doctor_can_cancel_their_appointment(client, doctor_headers, patient
 
 
 def test_another_doctor_cannot_cancel(client, patient):
-    appointment = book(client, patient, make_slot()).json()
-    other_id = str(uuid.uuid4())
-    token = create_mock_jwt(other_id, "o@tests.invalid", UserRole.DOCTOR, "Dr. Other")
-    sql("INSERT INTO public.doctor_profiles (user_id, city) VALUES (%s, 'Dhaka')", (other_id,))
-    res = client.post(f"/appointments/{appointment['id']}/cancel", headers=headers(token), json={})
+    appointment = book(client, patient).json()
+    res = client.post(f"/appointments/{appointment['id']}/cancel", headers=other_doctor(), json={})
     assert res.status_code == 403
 
 
 def test_an_admin_can_cancel_any_appointment(client, admin_token, patient):
-    appointment = book(client, patient, make_slot()).json()
+    appointment = book(client, patient).json()
     res = client.post(
         f"/appointments/{appointment['id']}/cancel", headers=headers(admin_token), json={}
     )
@@ -445,124 +366,30 @@ def test_an_admin_can_cancel_any_appointment(client, admin_token, patient):
 
 
 def test_cancelling_twice_is_refused(client, patient):
-    appointment = book(client, patient, make_slot()).json()
+    appointment = book(client, patient).json()
     url = f"/appointments/{appointment['id']}/cancel"
     assert client.post(url, headers=patient["headers"], json={}).status_code == 200
     assert client.post(url, headers=patient["headers"], json={}).status_code == 400
 
 
-def test_a_booked_slot_cannot_be_deleted(client, doctor_headers, patient):
-    slot = make_slot()
-    book(client, patient, slot)
-    assert client.delete(f"/doctors/me/slots/{slot}", headers=doctor_headers).status_code == 400
+def test_public_days_of_an_unapproved_doctor_are_hidden(client):
+    assert client.get(f"/doctors/{SUSPENDED}/days").status_code == 404
 
 
-def test_a_doctor_cannot_delete_another_doctors_slot(client, patient):
-    slot = make_slot()
-    other_id = str(uuid.uuid4())
-    token = create_mock_jwt(other_id, "o@tests.invalid", UserRole.DOCTOR, "Dr. Other")
-    sql("INSERT INTO public.doctor_profiles (user_id, city) VALUES (%s, 'Dhaka')", (other_id,))
-    assert client.delete(f"/doctors/me/slots/{slot}", headers=headers(token)).status_code == 403
-
-
-def test_deleting_a_missing_slot_is_404(client, doctor_headers):
-    assert client.delete(f"/doctors/me/slots/{MISSING}", headers=doctor_headers).status_code == 404
-
-
-def test_unapproved_doctor_cannot_create_slots(client):
-    other_id = str(uuid.uuid4())
-    token = create_mock_jwt(other_id, "o@tests.invalid", UserRole.DOCTOR, "Dr. Pending")
-    sql("INSERT INTO public.doctor_profiles (user_id, city) VALUES (%s, 'Dhaka')", (other_id,))
-    start = datetime.now(UTC) + timedelta(days=10)
-    res = client.post(
-        "/doctors/me/slots",
-        headers=headers(token),
-        json={
-            "start_time": start.isoformat(),
-            "end_time": (start + timedelta(minutes=30)).isoformat(),
-        },
-    )
-    assert res.status_code == 400
-
-
-def test_public_slots_of_an_unapproved_doctor_are_hidden(client):
-    assert client.get("/doctors/d2000000-0000-0000-0000-000000000009/slots").status_code == 404
-
-
-def test_a_doctor_lists_their_open_slots(client, doctor_headers):
-    res = client.get("/doctors/me/slots?include_booked=false", headers=doctor_headers)
+def test_a_doctor_reads_their_plan(client, doctor_headers):
+    res = client.get("/doctors/me/schedule", headers=doctor_headers)
     assert res.status_code == 200
-    assert all(not slot["is_booked"] for slot in res.json())
+    assert len(res.json()["days"]) == 7
 
 
 def test_admin_sees_all_appointments_and_doctor_sees_their_own(
     client, admin_token, doctor_headers, patient
 ):
-    appointment = book(client, patient, make_slot()).json()
+    appointment = book(client, patient).json()
     confirm_appointment(client, appointment["id"], patient["headers"])
     assert client.get("/appointments/me", headers=headers(admin_token)).status_code == 200
     rows = client.get("/appointments/me?status=booked", headers=doctor_headers).json()
     assert appointment["id"] in [row["id"] for row in rows]
-
-
-class FakeSlotTable:
-    """Passes the overlap check, then fails or returns nothing on insert."""
-
-    def __init__(self, insert_error=None):
-        self.insert_error = insert_error
-
-    def __getattr__(self, _name):
-        return lambda *args, **kwargs: self
-
-    def insert(self, _row):
-        if self.insert_error:
-            raise self.insert_error
-        return self
-
-    def execute(self):
-        from types import SimpleNamespace
-
-        return SimpleNamespace(data=[])
-
-
-def create_slot_with(monkeypatch, table):
-    from types import SimpleNamespace
-
-    from app.models.enums import VerificationStatus
-    from app.services import appointment_service
-
-    doctor = SimpleNamespace(id="d", verification_status=VerificationStatus.APPROVED)
-    monkeypatch.setattr(appointment_service, "get_doctor_profile_by_user_id", lambda _user: doctor)
-    monkeypatch.setattr(
-        appointment_service, "_get_client", lambda: SimpleNamespace(table=lambda _name: table)
-    )
-    start = datetime.now(UTC) + timedelta(days=1)
-    return appointment_service.create_availability_slot("u", start, start + timedelta(minutes=30))
-
-
-def test_the_overlap_constraint_catches_a_race_past_the_check(monkeypatch):
-    from fastapi import HTTPException
-
-    with pytest.raises(HTTPException) as exc:
-        create_slot_with(monkeypatch, FakeSlotTable(RuntimeError("violates no_overlapping_slots")))
-    assert exc.value.status_code == 400
-
-
-def test_a_failed_slot_insert_reveals_nothing(monkeypatch):
-    from fastapi import HTTPException
-
-    with pytest.raises(HTTPException) as exc:
-        create_slot_with(monkeypatch, FakeSlotTable(RuntimeError("secret database detail")))
-    assert exc.value.status_code == 500
-    assert "secret" not in exc.value.detail
-
-
-def test_an_empty_slot_insert_is_an_error(monkeypatch):
-    from fastapi import HTTPException
-
-    with pytest.raises(HTTPException) as exc:
-        create_slot_with(monkeypatch, FakeSlotTable())
-    assert exc.value.status_code == 500
 
 
 def test_no_service_key_means_503(monkeypatch):
@@ -576,14 +403,14 @@ def test_no_service_key_means_503(monkeypatch):
     assert exc.value.status_code == 503
 
 
-def test_public_slots_need_a_database(monkeypatch):
+def test_public_days_need_a_database(monkeypatch):
     from fastapi import HTTPException
 
     from app.services import appointment_service
 
-    monkeypatch.setattr(appointment_service, "get_supabase_client", lambda: None)
+    monkeypatch.setattr(appointment_service, "get_supabase_admin_client", lambda: None)
     with pytest.raises(HTTPException) as exc:
-        appointment_service.list_public_doctor_slots(DOCTOR_ID)
+        appointment_service.public_serial_days(DOCTOR_ID)
     assert exc.value.status_code == 503
 
 

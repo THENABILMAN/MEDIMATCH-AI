@@ -16,13 +16,14 @@ export const keys = {
   specialties: ['specialties'] as const,
   doctors: (params: DoctorSearchParams) => ['doctors', params] as const,
   doctor: (id: string) => ['doctor', id] as const,
-  doctorSlots: (id: string) => ['doctor', id, 'slots'] as const,
+  doctorDays: (id: string) => ['doctor', id, 'days'] as const,
   conversations: ['conversations'] as const,
   conversation: (id: string) => ['conversation', id] as const,
   appointments: ['appointments'] as const,
   myProfile: ['my-doctor-profile'] as const,
   myCredentials: ['my-credentials'] as const,
-  mySlots: ['my-slots'] as const,
+  schedule: ['my-schedule'] as const,
+  closures: ['my-closures'] as const,
   verificationHistory: ['verification-history'] as const,
   adminDoctors: ['admin', 'doctors'] as const,
   adminPatients: ['admin', 'patients'] as const,
@@ -132,31 +133,30 @@ export function useDoctor(id: string) {
   return useQuery({ queryKey: keys.doctor(id), queryFn: () => api.doctors.getById(id) })
 }
 
-export function useDoctorSlots(id: string) {
-  return useQuery({ queryKey: keys.doctorSlots(id), queryFn: () => api.doctors.getPublicSlots(id), staleTime: 0 })
+export function useDoctorDays(id: string) {
+  return useQuery({ queryKey: keys.doctorDays(id), queryFn: () => api.doctors.getDays(id), staleTime: 0 })
 }
 
-export function useDoctorsSlots(ids: string[]) {
+export function useDoctorsDays(ids: string[]) {
   return useQueries({
     queries: ids.map((id) => ({
-      queryKey: keys.doctorSlots(id),
-      queryFn: () => api.doctors.getPublicSlots(id),
-      staleTime: 0,
+      queryKey: keys.doctorDays(id),
+      queryFn: () => api.doctors.getDays(id),
+      staleTime: 60 * 1000,
     })),
   })
 }
 
-export function useBookSlot(doctorId: string) {
+export function useBookSerial(doctorId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: api.appointments.book,
+    mutationFn: (visitDate: string) => api.appointments.book(doctorId, visitDate),
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.doctorSlots(doctorId) })
+      void client.invalidateQueries({ queryKey: keys.doctorDays(doctorId) })
       void client.invalidateQueries({ queryKey: keys.appointments })
     },
   })
 }
-
 export function useAppointments() {
   return useQuery({ queryKey: keys.appointments, queryFn: api.appointments.getMy })
 }
@@ -213,26 +213,49 @@ export function useVerificationHistory() {
   return useQuery({ queryKey: keys.verificationHistory, queryFn: api.doctors.getVerificationHistory })
 }
 
-export function useMySlots() {
-  return useQuery({ queryKey: keys.mySlots, queryFn: api.doctors.getMySlots, staleTime: 0 })
+export function useSchedule() {
+  return useQuery({ queryKey: keys.schedule, queryFn: api.doctors.getSchedule })
 }
 
-export function useCreateSlot() {
+export function useSaveSchedule() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ start, end }: { start: string; end: string }) => api.doctors.createSlot(start, end),
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.mySlots }),
+    mutationFn: api.doctors.saveSchedule,
+    onSuccess: (schedule) => client.setQueryData(keys.schedule, schedule),
   })
 }
 
-export function useDeleteSlot() {
+export function useClosures() {
+  return useQuery({ queryKey: keys.closures, queryFn: api.doctors.getClosures })
+}
+
+/** Closing a date cancels its serials, so appointments are refreshed too. */
+export function useCloseDate() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: api.doctors.deleteSlot,
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.mySlots }),
+    mutationFn: api.doctors.closeDate,
+    onSuccess: (closures) => {
+      client.setQueryData(keys.closures, closures)
+      void client.invalidateQueries({ queryKey: keys.appointments })
+    },
   })
 }
 
+export function useReopenDate() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.doctors.reopenDate,
+    onSuccess: (closures) => client.setQueryData(keys.closures, closures),
+  })
+}
+
+export function useNoShow() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.appointments.noShow,
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.appointments }),
+  })
+}
 export function useAdminDoctors(params: TableParams & { status?: VerificationStatus }) {
   return useQuery({
     queryKey: [...keys.adminDoctors, params],

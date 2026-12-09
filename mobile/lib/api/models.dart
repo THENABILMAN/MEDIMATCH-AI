@@ -125,20 +125,96 @@ class DoctorPage {
   final int total;
 }
 
-class Slot {
-  Slot({required this.id, required this.start, required this.end, required this.isBooked});
+/// A coming day patients can take a serial with a doctor.
+class SerialDay {
+  SerialDay({
+    required this.visitDate,
+    required this.opens,
+    required this.maxSerials,
+    required this.serialsLeft,
+    required this.minutesPerPatient,
+    required this.nextSerial,
+  });
 
-  factory Slot.fromJson(Json json) => Slot(
-        id: json['id'].toString(),
-        start: _date(json['start_time'])!,
-        end: _date(json['end_time'])!,
-        isBooked: json['is_booked'] as bool? ?? false,
+  factory SerialDay.fromJson(Json json) => SerialDay(
+        visitDate: json['visit_date'] as String,
+        opens: _date(json['session_start'])!,
+        maxSerials: json['max_serials'] as int? ?? 0,
+        serialsLeft: json['serials_left'] as int? ?? 0,
+        minutesPerPatient: json['minutes_per_patient'] as int? ?? 10,
+        nextSerial: json['next_serial'] as int? ?? 1,
       );
 
-  final String id;
-  final DateTime start;
-  final DateTime end;
-  final bool isBooked;
+  /// A Dhaka date, YYYY-MM-DD
+  final String visitDate;
+  final DateTime opens;
+  final int maxSerials;
+  final int serialsLeft;
+  final int minutesPerPatient;
+  final int nextSerial;
+
+  bool get isFull => serialsLeft == 0;
+
+  /// The chamber opening plus the patients ahead. An estimate.
+  DateTime get turn => opens.add(Duration(minutes: (nextSerial - 1) * minutesPerPatient));
+}
+
+/// An hour and minute with no date, such as when a chamber opens.
+class ClockTime {
+  const ClockTime(this.hour, this.minute);
+
+  factory ClockTime.parse(String text) {
+    final parts = text.split(':');
+    return ClockTime(int.parse(parts[0]), int.parse(parts[1]));
+  }
+
+  final int hour;
+  final int minute;
+
+  /// "16:00"
+  String get text => '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+
+  /// "4:00 PM"
+  String get label {
+    final twelve = hour % 12 == 0 ? 12 : hour % 12;
+    final half = hour < 12 ? 'AM' : 'PM';
+    return '$twelve:${minute.toString().padLeft(2, '0')} $half';
+  }
+}
+
+/// One weekday a doctor sits. Weekday 0 is Sunday and 6 is Saturday; times are Dhaka time.
+class ChamberDay {
+  ChamberDay({required this.weekday, required this.opens, this.maxSerials = 30, this.minutesPerPatient = 10});
+
+  factory ChamberDay.fromJson(Json json) => ChamberDay(
+        weekday: json['weekday'] as int,
+        opens: ClockTime.parse(json['start_time'] as String? ?? '16:00'),
+        maxSerials: json['max_serials'] as int? ?? 30,
+        minutesPerPatient: json['minutes_per_patient'] as int? ?? 10,
+      );
+
+  final int weekday;
+  final ClockTime opens;
+  final int maxSerials;
+  final int minutesPerPatient;
+
+  Json toJson() => {
+        'weekday': weekday,
+        'start_time': opens.text,
+        'max_serials': maxSerials,
+        'minutes_per_patient': minutesPerPatient,
+      };
+}
+
+class Closure {
+  Closure({required this.closedOn, this.reason});
+
+  factory Closure.fromJson(Json json) =>
+      Closure(closedOn: json['closed_on'] as String, reason: json['reason'] as String?);
+
+  /// A Dhaka date, YYYY-MM-DD
+  final String closedOn;
+  final String? reason;
 }
 
 class Appointment {
@@ -146,6 +222,10 @@ class Appointment {
     required this.id,
     required this.status,
     this.patientId,
+    this.visitDate,
+    this.serialNo,
+    this.opens,
+    this.nowServing,
     this.start,
     this.end,
     this.doctorName,
@@ -166,6 +246,10 @@ class Appointment {
       id: json['id'].toString(),
       status: json['status'] as String? ?? 'booked',
       patientId: json['patient_id']?.toString(),
+      visitDate: json['visit_date'] as String?,
+      serialNo: json['serial_no'] as int?,
+      opens: _date(json['session_start']),
+      nowServing: json['now_serving'] as int?,
       start: _date(json['start_time']),
       end: _date(json['end_time']),
       doctorName: doctor?['full_name'] as String?,
@@ -186,6 +270,16 @@ class Appointment {
   final String id;
   final String status;
   final String? patientId;
+  final String? visitDate;
+  final int? serialNo;
+
+  /// When the chamber opens that day
+  final DateTime? opens;
+
+  /// On the day, the serial the doctor is seeing now
+  final int? nowServing;
+
+  /// The estimated turn, worked out from the serial
   final DateTime? start;
   final DateTime? end;
   final String? doctorName;
@@ -198,8 +292,26 @@ class Appointment {
   final String? cancelledBy;
   final Payment? payment;
 
-  bool get isUpcoming =>
-      (status == 'booked' || status == 'pending_payment') && (start == null || start!.isAfter(DateTime.now()));
+  /// A serial stays upcoming for its whole chamber day, however early the doctor reaches it.
+  bool get isUpcoming {
+    if (status != 'booked' && status != 'pending_payment') return false;
+    final dayEnd = visitDate == null ? null : DateTime.tryParse('${visitDate}T23:59:59+06:00');
+    final end = dayEnd ?? start;
+    return end == null || end.isAfter(DateTime.now());
+  }
+
+  /// The chamber has opened for this visit, so it can be marked seen or not coming.
+  bool get chamberOpened {
+    final at = opens ?? start;
+    return at != null && !at.isAfter(DateTime.now());
+  }
+
+  /// How many patients are still ahead, once the doctor has started the day.
+  int? get patientsAhead {
+    if (serialNo == null || nowServing == null) return null;
+    final ahead = serialNo! - nowServing!;
+    return ahead < 0 ? 0 : ahead;
+  }
 
   /// Held, with no transaction ID sent yet
   bool get needsDeposit => status == 'pending_payment' && payment == null;

@@ -2,7 +2,7 @@
 
 Verifies:
 1. Stale MongoDB vectors for unapproved, suspended, or rejected doctors are strictly discarded.
-2. Doctors without future availability slots are excluded from recommendations.
+2. Bookable doctors need a coming chamber day with serials left to be recommended.
 3. MongoDB outages gracefully fall back to authoritative SQL search without failing patient requests.
 4. Consultation budget (max_fee) is strictly respected.
 5. Direct /recommendations and chat integration return properly ranked recommendations.
@@ -87,11 +87,8 @@ def test_stale_unapproved_or_suspended_vector_never_recommended():
     assert "d2000000-0000-0000-0000-000000000001" in rec_ids
 
 
-def test_doctor_with_no_future_availability_slots_excluded():
-    """Doctors who do not have any future unbooked slots are not bookable
-
-    and must be excluded from recommendations.
-    """
+def test_only_doctors_with_serials_left_are_recommended():
+    """Unknown ids are dropped, and every doctor shown has a coming day with serials left."""
     non_existent_uuid = str(uuid.uuid4())
     mock_index = MagicMock()
     mock_index.query = MagicMock(

@@ -1,7 +1,7 @@
 import { CalendarCheck } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
-import { useDoctorSearch, useDoctorsSlots } from '../../api/hooks'
-import { nextOpenSlot } from '../../lib/slots'
+import { useDoctorSearch, useDoctorsDays } from '../../api/hooks'
+import { nextOpenDay } from '../../lib/serials'
 import { cn } from '../../lib/cn'
 import { formatDateTime, formatNumber } from '../../lib/format'
 import { feeText } from './doctor-facts'
@@ -30,10 +30,10 @@ function Shortlist() {
   const { t, i18n } = useTranslation()
   const { data } = useDoctorSearch({ page_size: 50 })
   const doctors = data?.items.slice(0, CANDIDATES) ?? []
-  const slots = useDoctorsSlots(doctors.map((doctor) => doctor.id))
-  // Doctors with a time to book come first, as they do in the real shortlist
+  const days = useDoctorsDays(doctors.map((doctor) => doctor.id))
+  // Doctors with serials left come first, as they do in the real shortlist
   const ranked = doctors
-    .map((doctor, position) => ({ doctor, soonest: nextOpenSlot(slots[position]?.data) }))
+    .map((doctor, position) => ({ doctor, soonest: nextOpenDay(days[position]?.data) }))
     .sort((a, b) => Number(Boolean(b.soonest)) - Number(Boolean(a.soonest)))
     .slice(0, 3)
   return (
@@ -50,7 +50,7 @@ function Shortlist() {
               <p className="body-1">{doctor.full_name}</p>
               <p className="body-6 text-muted">{doctor.specialties[0]?.name}</p>
               <p className="body-6 tabular">
-                {soonest ? formatDateTime(soonest.start_time, i18n.language) : t('home.indexNoTime')}
+                {soonest ? formatDateTime(soonest.session_start, i18n.language) : t('home.indexNoTime')}
                 {' · '}
                 {feeText(doctor.consultation_fee, t, i18n.language)}
               </p>
@@ -66,21 +66,22 @@ function Booked() {
   const { t, i18n } = useTranslation()
   const { data } = useDoctorSearch({ page_size: 50 })
   const doctors = data?.items.slice(0, CANDIDATES) ?? []
-  const slots = useDoctorsSlots(doctors.map((doctor) => doctor.id))
+  const days = useDoctorsDays(doctors.map((doctor) => doctor.id))
   const index = Math.max(
-    slots.findIndex((query) => nextOpenSlot(query.data)),
+    days.findIndex((query) => nextOpenDay(query.data)),
     0
   )
   const doctor = doctors[index]
-  const slot = nextOpenSlot(slots[index]?.data)
-  if (!doctor || !slot) return null
+  const day = nextOpenDay(days[index]?.data)
+  if (!doctor || !day) return null
   return (
     <div className="rise-in rounded-xl bg-primary-tint p-4">
       <p className="flex items-center gap-2 body-5 text-primary-hover">
         <CalendarCheck aria-hidden className="size-4" />
         {t('home.previewBooked')}
       </p>
-      <p className="mt-2 heading-4 tabular">{formatDateTime(slot.start_time, i18n.language)}</p>
+      <p className="mt-2 heading-4 tabular">{t('appointments.serial', { serial: day.next_serial })}</p>
+      <p className="body-6 tabular">{formatDateTime(day.session_start, i18n.language)}</p>
       <div className="mt-3 flex items-center gap-3">
         <Avatar name={doctor.full_name ?? ''} />
         <div className="min-w-0">

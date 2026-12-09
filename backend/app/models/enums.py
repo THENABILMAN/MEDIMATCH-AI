@@ -35,3 +35,5 @@ class AppointmentStatus(str, Enum):
     BOOKED = "booked"
     CANCELLED = "cancelled"
     COMPLETED = "completed"
+    # The patient did not come. The deposit is kept, because it held the serial
+    NO_SHOW = "no_show"

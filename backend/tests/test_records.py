@@ -6,11 +6,10 @@ Runs against local Supabase. Each test books its own visit, so nothing depends o
 import json
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
 
 import psycopg2
 import pytest
-from conftest import STACK, confirm_appointment, create_mock_jwt, ensure_user
+from conftest import STACK, confirm_appointment, create_mock_jwt, ensure_user, take_serial
 from fastapi.testclient import TestClient
 
 from app.models.enums import UserRole
@@ -102,15 +101,7 @@ def other_doctor() -> Iterator[dict]:
 
 
 def book(client: TestClient, patient: dict, confirm: bool = True) -> dict:
-    start = datetime.now(UTC) + timedelta(days=400, minutes=uuid.uuid4().int % 400000)
-    slot = sql(
-        "INSERT INTO public.availability_slots (doctor_id, start_time, end_time) "
-        "VALUES (%s, %s, %s) RETURNING id",
-        (DOCTOR_ID, start, start + timedelta(minutes=30)),
-    )[0][0]
-    res = client.post("/appointments", headers=patient["headers"], json={"slot_id": str(slot)})
-    assert res.status_code == 201, res.text
-    appointment = res.json()
+    appointment = take_serial(client, patient["headers"], DOCTOR_ID)
     if confirm:
         confirm_appointment(client, appointment["id"], patient["headers"])
     return appointment

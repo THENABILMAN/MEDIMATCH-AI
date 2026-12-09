@@ -1,169 +1,102 @@
-import { zodResolver } from '@hookform/resolvers/zod'
-import { CaretLeft, CaretRight, Lock, Plus, Trash } from '@phosphor-icons/react'
-import { useEffect, useMemo, useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { CalendarX, Trash } from '@phosphor-icons/react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { z } from 'zod'
-import { useCreateSlot, useDeleteSlot, useMyDoctorProfile, useMySlots } from '../../api/hooks'
+import { useCloseDate, useClosures, useMyDoctorProfile, useReopenDate, useSaveSchedule, useSchedule } from '../../api/hooks'
 import { PageHeader } from '../../components/layout/page-header'
 import { Banner } from '../../components/ui/banner'
 import { Button } from '../../components/ui/button'
-import { ConfirmDialog, Dialog } from '../../components/ui/dialog'
+import { Checkbox } from '../../components/ui/choice'
+import { ConfirmDialog } from '../../components/ui/dialog'
 import { Field } from '../../components/ui/field'
 import { IconButton } from '../../components/ui/icon-button'
 import { Input } from '../../components/ui/input'
 import { ErrorState } from '../../components/ui/query-state'
-import { Select } from '../../components/ui/select'
 import { Skeleton } from '../../components/ui/skeleton'
 import { useToast } from '../../components/ui/toast'
 import { errorMessage } from '../../lib/errors'
-import {
-  addDays,
-  dhakaDay,
-  dhakaToIso,
-  formatDayNumber,
-  formatShortDate,
-  formatTime,
-  formatWeekday,
-  startOfWeek,
-} from '../../lib/format'
-import { useUrlState } from '../../lib/url-state'
-import type { AvailabilitySlot } from '../../types'
+import { addDays, dhakaDay, formatShortDate } from '../../lib/format'
+import { WEEK_ORDER } from '../../lib/serials'
+import type { ChamberDay } from '../../types'
 
-const DURATIONS = ['15', '20', '30', '45', '60']
+const WEEKDAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
-interface SlotValues {
-  day: string
-  time: string
-  minutes: string
+interface DayRow extends ChamberDay {
+  sits: boolean
 }
 
-function isPast(iso: string): boolean {
-  return iso <= new Date().toISOString()
+function blankRow(weekday: number): DayRow {
+  return { weekday, sits: false, start_time: '16:00', max_serials: 30, minutes_per_patient: 10 }
 }
 
-function overlapping(slots: AvailabilitySlot[], start: string, end: string) {
-  return slots.find((slot) => slot.start_time < end && slot.end_time > start)
+function rowsFrom(days: ChamberDay[] = []): DayRow[] {
+  return WEEK_ORDER.map((weekday) => {
+    const day = days.find((item) => item.weekday === weekday)
+    return day ? { ...day, start_time: day.start_time.slice(0, 5), sits: true } : blankRow(weekday)
+  })
 }
 
-function SlotBlock({ slot, onDelete }: { slot: AvailabilitySlot; onDelete: () => void }) {
-  const { t, i18n } = useTranslation()
-  const time = formatTime(slot.start_time, i18n.language)
-  return (
-    <li
-      className={
-        slot.is_booked
-          ? 'flex min-h-11 items-center justify-between gap-1 rounded-lg bg-primary pl-2 body-6 text-white'
-          : 'flex min-h-11 items-center justify-between gap-1 rounded-lg border border-border pl-2 body-6'
-      }
-    >
-      <span className="tabular">
-        {time} – {formatTime(slot.end_time, i18n.language)}
-      </span>
-      {slot.is_booked ? (
-        <span className="flex size-11 items-center justify-center md:size-10" title={t('availability.booked')}>
-          <Lock aria-hidden className="size-4" />
-          <span className="sr-only">{t('availability.booked')}</span>
-        </span>
-      ) : (
-        <IconButton label={t('availability.deleteNamed', { time })} onClick={onDelete}>
-          <Trash aria-hidden className="size-4" />
-        </IconButton>
-      )}
-    </li>
-  )
-}
-
+/** The weekly chamber plan and the dates a doctor will not sit. */
 export default function AvailabilityPage() {
   const { t, i18n } = useTranslation()
   const { toast } = useToast()
-  const { params, set } = useUrlState()
   const profile = useMyDoctorProfile()
-  const slots = useMySlots()
-  const create = useCreateSlot()
-  const remove = useDeleteSlot()
-  const [adding, setAdding] = useState(false)
-  const [deleting, setDeleting] = useState<AvailabilitySlot | null>(null)
+  const schedule = useSchedule()
+  const save = useSaveSchedule()
+  const closures = useClosures()
+  const close = useCloseDate()
+  const reopen = useReopenDate()
+  const [rows, setRows] = useState<DayRow[]>(() => rowsFrom())
   const [today] = useState(() => dhakaDay(new Date()))
-
-  const week = startOfWeek(params.get('week') ?? today)
-  const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(week, index)), [week])
-  const allSlots = useMemo(() => slots.data ?? [], [slots.data])
-
-  const schema = useMemo(
-    () =>
-      z
-        .object({ day: z.string().min(1), time: z.string().min(1, t('availability.timeRequired')), minutes: z.string() })
-        .superRefine((values, context) => {
-          if (!values.time) return
-          const start = dhakaToIso(values.day, values.time)
-          const end = new Date(new Date(start).getTime() + Number(values.minutes) * 60000).toISOString()
-          if (isPast(start)) {
-            context.addIssue({ code: 'custom', path: ['time'], message: t('availability.inPast') })
-          } else if (overlapping(allSlots, start, end)) {
-            context.addIssue({ code: 'custom', path: ['time'], message: t('availability.overlap') })
-          }
-        }),
-    [allSlots, t]
-  )
-
-  const {
-    control,
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<SlotValues>({ resolver: zodResolver(schema), mode: 'onChange' })
+  const [closing, setClosing] = useState({ closed_on: '', reason: '' })
+  const [confirmClose, setConfirmClose] = useState(false)
 
   useEffect(() => {
-    if (adding) return
-    reset({ day: today, time: '', minutes: '30' })
-  }, [adding, reset, today])
+    if (schedule.data) setRows(rowsFrom(schedule.data.days))
+  }, [schedule.data])
 
-  function openForm(day: string) {
-    reset({ day, time: '', minutes: '30' })
-    setAdding(true)
+  function update(weekday: number, changes: Partial<DayRow>) {
+    setRows((current) => current.map((row) => (row.weekday === weekday ? { ...row, ...changes } : row)))
   }
 
-  async function addSlot(values: SlotValues) {
-    const start = dhakaToIso(values.day, values.time)
-    const end = new Date(new Date(start).getTime() + Number(values.minutes) * 60000).toISOString()
+  async function savePlan() {
     try {
-      await create.mutateAsync({ start, end })
-      toast(t('availability.added'))
-      setAdding(false)
+      await save.mutateAsync({
+        days: rows
+          .filter((row) => row.sits)
+          .map(({ weekday, start_time, max_serials, minutes_per_patient }) => ({
+            weekday,
+            start_time,
+            max_serials: Number(max_serials),
+            minutes_per_patient: Number(minutes_per_patient),
+          })),
+      })
+      toast(t('availability.saved'))
     } catch (error) {
       toast(errorMessage(error, t), 'error')
     }
   }
 
-  async function confirmDelete() {
-    if (!deleting) return
+  async function closeDate() {
     try {
-      await remove.mutateAsync(deleting.id)
-      toast(t('availability.deleted'))
-      setDeleting(null)
+      await close.mutateAsync({ closed_on: closing.closed_on, reason: closing.reason.trim() || null })
+      toast(t('availability.closed', { date: formatShortDate(`${closing.closed_on}T12:00:00+06:00`, i18n.language) }))
+      setClosing({ closed_on: '', reason: '' })
     } catch (error) {
       toast(errorMessage(error, t), 'error')
+    } finally {
+      setConfirmClose(false)
     }
   }
 
   const approved = profile.data?.verification_status === 'approved'
+  const sitting = rows.filter((row) => row.sits)
+  const invalid = sitting.some(
+    (row) => !row.start_time || Number(row.max_serials) < 1 || Number(row.max_serials) > 200 || Number(row.minutes_per_patient) < 2
+  )
 
   return (
     <div className="page-gutter py-6 md:py-8">
-      <PageHeader
-        title={t('availability.title')}
-        description={t('availability.description')}
-        actions={
-          approved ? (
-            <Button onClick={() => openForm(days.find((day) => day >= today) ?? week)}>
-              <Plus aria-hidden className="size-4" />
-              {t('availability.add')}
-            </Button>
-          ) : undefined
-        }
-      />
+      <PageHeader title={t('availability.title')} description={t('availability.description')} />
 
       {profile.data && !approved && (
         <Banner tone="warning" className="mb-4">
@@ -171,132 +104,172 @@ export default function AvailabilityPage() {
         </Banner>
       )}
 
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="body-1 whitespace-nowrap tabular md:title-2" aria-live="polite">
-          {t('availability.weekOf', { date: formatShortDate(`${week}T12:00:00+06:00`, i18n.language) })}
-        </h2>
-        <div className="flex gap-2">
-          <IconButton variant="outline" label={t('availability.previousWeek')} onClick={() => set({ week: addDays(week, -7) })}>
-            <CaretLeft aria-hidden className="size-5" />
-          </IconButton>
-          <Button variant="secondary" onClick={() => set({ week: undefined })}>
-            {t('availability.thisWeek')}
-          </Button>
-          <IconButton variant="outline" label={t('availability.nextWeek')} onClick={() => set({ week: addDays(week, 7) })}>
-            <CaretRight aria-hidden className="size-5" />
-          </IconButton>
-        </div>
-      </div>
-
-      {slots.isPending ? (
-        <Skeleton className="h-64" />
-      ) : slots.isError ? (
-        <ErrorState error={slots.error} onRetry={() => void slots.refetch()} />
+      {schedule.isPending ? (
+        <Skeleton className="h-96" />
+      ) : schedule.isError ? (
+        <ErrorState error={schedule.error} onRetry={() => void schedule.refetch()} />
       ) : (
-        <div className="grid overflow-hidden rounded-xl border border-border bg-surface lg:grid-cols-7">
-          {days.map((day) => {
-            const iso = `${day}T12:00:00+06:00`
-            const daySlots = allSlots
-              .filter((slot) => dhakaDay(slot.start_time) === day)
-              .sort((a, b) => a.start_time.localeCompare(b.start_time))
-            const past = day < today
-            return (
-              <section
-                key={day}
-                aria-label={formatShortDate(iso, i18n.language)}
-                className="flex min-w-0 flex-col gap-2 border-b border-border p-3 last:border-b-0 lg:min-h-64 lg:border-r lg:border-b-0 lg:last:border-r-0"
-              >
-                <div className="flex min-h-11 items-center justify-between gap-2 md:min-h-10">
-                  <p className={day === today ? 'body-1 text-primary-hover' : 'body-2'}>
-                    {formatWeekday(iso, i18n.language)} <span className="tabular">{formatDayNumber(iso, i18n.language)}</span>
-                  </p>
-                  {approved && !past && (
-                    <IconButton label={t('availability.addOn', { date: formatShortDate(iso, i18n.language) })} onClick={() => openForm(day)}>
-                      <Plus aria-hidden className="size-4" />
-                    </IconButton>
+        <section aria-labelledby="plan-title" className="rounded-xl border border-border bg-surface p-4 md:p-6">
+          <h2 id="plan-title" className="heading-6">
+            {t('availability.weekly')}
+          </h2>
+          <p className="body-6 text-muted">{t('availability.weeklyHint')}</p>
+          <ul className="mt-4 flex flex-col">
+            {rows.map((row) => {
+              const name = t(`availability.weekday.${WEEKDAY_KEYS[row.weekday]}`)
+              return (
+                <li
+                  key={row.weekday}
+                  className="grid gap-3 border-b border-border py-3 last:border-b-0 md:grid-cols-[180px_repeat(3,minmax(0,1fr))] md:items-end"
+                >
+                  <Checkbox
+                    label={name}
+                    checked={row.sits}
+                    onCheckedChange={(checked) => update(row.weekday, { sits: checked === true })}
+                  />
+                  {row.sits ? (
+                    <>
+                      <Field label={t('availability.opens')}>
+                        {(control) => (
+                          <Input
+                            {...control}
+                            type="time"
+                            step={900}
+                            value={row.start_time}
+                            aria-label={t('availability.opensOn', { day: name })}
+                            onChange={(event) => update(row.weekday, { start_time: event.target.value })}
+                          />
+                        )}
+                      </Field>
+                      <Field label={t('availability.maxSerials')}>
+                        {(control) => (
+                          <Input
+                            {...control}
+                            type="number"
+                            min={1}
+                            max={200}
+                            inputMode="numeric"
+                            value={row.max_serials}
+                            aria-label={t('availability.maxSerialsOn', { day: name })}
+                            onChange={(event) => update(row.weekday, { max_serials: Number(event.target.value) })}
+                          />
+                        )}
+                      </Field>
+                      <Field label={t('availability.minutesEach')}>
+                        {(control) => (
+                          <Input
+                            {...control}
+                            type="number"
+                            min={2}
+                            max={120}
+                            inputMode="numeric"
+                            value={row.minutes_per_patient}
+                            aria-label={t('availability.minutesEachOn', { day: name })}
+                            onChange={(event) => update(row.weekday, { minutes_per_patient: Number(event.target.value) })}
+                          />
+                        )}
+                      </Field>
+                    </>
+                  ) : (
+                    <p className="body-6 text-muted md:col-span-3">{t('availability.off')}</p>
                   )}
-                </div>
-                {daySlots.length > 0 ? (
-                  <ul className="flex flex-col gap-1">
-                    {daySlots.map((slot) => (
-                      <SlotBlock key={slot.id} slot={slot} onDelete={() => setDeleting(slot)} />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="body-6 text-muted lg:sr-only">{t('availability.none')}</p>
-                )}
-              </section>
-            )
-          })}
-        </div>
-      )}
-      <p className="mt-2 body-6 text-muted">{t('booking.timezone')}</p>
-      {allSlots.length === 0 && slots.isSuccess && approved && (
-        <p className="mt-2 text-muted">{t('availability.emptyHint')}</p>
+                </li>
+              )
+            })}
+          </ul>
+          {invalid && (
+            <Banner tone="warning" className="mt-4">
+              {t('availability.invalid')}
+            </Banner>
+          )}
+          <div className="mt-4 flex flex-col gap-2 md:flex-row md:items-center">
+            <Button loading={save.isPending} disabled={invalid} onClick={() => void savePlan()}>
+              {t('availability.save')}
+            </Button>
+            <p className="body-6 text-muted">{t('availability.saveNote')}</p>
+          </div>
+        </section>
       )}
 
-      <Dialog
-        open={adding}
-        onOpenChange={setAdding}
-        title={t('availability.addTitle')}
-        description={t('booking.timezone')}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setAdding(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" form="slot-form" loading={create.isPending}>
-              {t('availability.addConfirm')}
-            </Button>
-          </>
-        }
-      >
+      <section aria-labelledby="closed-title" className="mt-6 rounded-xl border border-border bg-surface p-4 md:p-6">
+        <h2 id="closed-title" className="heading-6">
+          {t('availability.closedTitle')}
+        </h2>
+        <p className="body-6 text-muted">{t('availability.closedHint')}</p>
         <form
-          id="slot-form"
-          onSubmit={(event) => void handleSubmit(addSlot)(event)}
-          noValidate
-          className="flex flex-col gap-4"
+          className="mt-4 grid gap-3 md:grid-cols-[200px_minmax(0,1fr)_auto] md:items-end"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (closing.closed_on) setConfirmClose(true)
+          }}
         >
-          <Field label={t('availability.day')} error={errors.day?.message}>
-            {(field) => <Input {...field} type="date" min={today} {...register('day')} />}
-          </Field>
-          <Field label={t('availability.startTime')} error={errors.time?.message}>
-            {(field) => <Input {...field} type="time" step={300} {...register('time')} />}
-          </Field>
-          <Field label={t('availability.duration')}>
-            {(field) => (
-              <Controller
-                control={control}
-                name="minutes"
-                render={({ field: { value, onChange } }) => (
-                  <Select
-                    id={field.id}
-                    value={value ?? '30'}
-                    onValueChange={onChange}
-                    options={DURATIONS.map((minutes) => ({
-                      value: minutes,
-                      label: t('availability.minutes', { count: Number(minutes) }),
-                    }))}
-                  />
-                )}
+          <Field label={t('availability.date')}>
+            {(control) => (
+              <Input
+                {...control}
+                type="date"
+                min={today}
+                max={addDays(today, 60)}
+                value={closing.closed_on}
+                onChange={(event) => setClosing((current) => ({ ...current, closed_on: event.target.value }))}
               />
             )}
           </Field>
+          <Field label={t('availability.reason')} optional={t('common.optional')}>
+            {(control) => (
+              <Input
+                {...control}
+                maxLength={200}
+                placeholder={t('availability.reasonPlaceholder')}
+                value={closing.reason}
+                onChange={(event) => setClosing((current) => ({ ...current, reason: event.target.value }))}
+              />
+            )}
+          </Field>
+          <Button type="submit" variant="secondary" disabled={!closing.closed_on}>
+            <CalendarX aria-hidden className="size-4" />
+            {t('availability.close')}
+          </Button>
         </form>
-      </Dialog>
+
+        {closures.data && closures.data.length > 0 && (
+          <ul className="mt-4 rounded-lg border border-border">
+            {closures.data.map((closure) => {
+              const date = formatShortDate(`${closure.closed_on}T12:00:00+06:00`, i18n.language)
+              return (
+                <li key={closure.closed_on} className="flex items-center gap-3 border-b border-border p-3 last:border-b-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="body-2 tabular">{date}</p>
+                    {closure.reason && <p className="body-6 text-muted">{closure.reason}</p>}
+                  </div>
+                  <IconButton
+                    label={t('availability.reopen', { date })}
+                    onClick={() =>
+                      void reopen.mutateAsync(closure.closed_on).catch((error: unknown) => toast(errorMessage(error, t), 'error'))
+                    }
+                  >
+                    <Trash aria-hidden className="size-4" />
+                  </IconButton>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
+      <p className="mt-2 body-6 text-muted">{t('booking.timezone')}</p>
 
       <ConfirmDialog
-        open={Boolean(deleting)}
-        onOpenChange={(open) => !open && setDeleting(null)}
-        title={t('availability.deleteTitle')}
-        description={t('availability.deleteBody', {
-          time: deleting ? formatTime(deleting.start_time, i18n.language) : '',
-          date: deleting ? formatShortDate(deleting.start_time, i18n.language) : '',
+        open={confirmClose}
+        onOpenChange={setConfirmClose}
+        title={t('availability.closeTitle')}
+        description={t('availability.closeBody', {
+          date: closing.closed_on ? formatShortDate(`${closing.closed_on}T12:00:00+06:00`, i18n.language) : '',
         })}
-        confirmLabel={t('availability.delete')}
+        confirmLabel={t('availability.close')}
         cancelLabel={t('common.goBack')}
-        loading={remove.isPending}
-        onConfirm={() => void confirmDelete()}
+        loading={close.isPending}
+        onConfirm={() => void closeDate()}
       />
     </div>
   )

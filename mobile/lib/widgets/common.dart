@@ -181,8 +181,9 @@ class Tag extends StatelessWidget {
   factory Tag.appointment(String status) => switch (status) {
         'pending_payment' => const Tag('Waiting for deposit', color: Palette.warning, background: Palette.warningTint),
         'booked' => const Tag('Booked', color: Palette.success, background: Palette.successTint),
-        'completed' => const Tag('Completed'),
+        'completed' => const Tag('Seen'),
         'cancelled' => const Tag('Cancelled', color: Palette.danger, background: Palette.dangerTint),
+        'no_show' => const Tag('Did not come', color: Palette.danger, background: Palette.dangerTint),
         _ => Tag(status),
       };
 

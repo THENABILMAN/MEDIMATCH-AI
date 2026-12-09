@@ -17,12 +17,14 @@ test('patient goes from chat to recommendations to a booking', async ({ page }) 
   await first.getByRole('link', { name: 'View and Book' }).click()
 
   await expect(page).toHaveURL(/\/doctors\/d1/)
-  await page.getByRole('radiogroup', { name: 'Choose a time' }).getByRole('radio').first().click()
-  await expect(page).toHaveURL(/slot=/)
-  await page.getByRole('button', { name: 'Book This Slot' }).click()
+  await page.getByRole('radiogroup', { name: 'Choose a day' }).getByRole('radio').first().click()
+  await expect(page).toHaveURL(/day=/)
+  // The patient already holds serial 1 that day, so they are offered the next one
+  await expect(page.getByText('Serial 2')).toBeVisible()
+  await page.getByRole('button', { name: 'Get serial' }).click()
   await page.getByRole('button', { name: 'Confirm Booking' }).click()
 
-  // The time is held while the 10% deposit is paid by bKash or Nagad
+  // The serial is held while the 10% deposit is paid by bKash or Nagad
   await expect(page).toHaveURL(/\/appointments\/[^/]+\/pay/)
   await expect(page.getByText('019xxxxxxxx')).toBeVisible()
   await page.getByLabel('Nagad').click()
@@ -174,28 +176,28 @@ test('search filters live in the URL and the Back button restores them', async (
   await expect(page.getByLabel('City')).toHaveValue('Chattogram')
 })
 
-test('a slot taken by someone else is explained and the choice is cleared', async ({ page }) => {
+test('a day that fills up meanwhile is explained and shown as full', async ({ page }) => {
   const backend = await setup(page)
-  await page.goto('/doctors/d1')
-  await page.getByRole('radiogroup', { name: 'Choose a time' }).getByRole('radio').first().click()
-  await page.getByRole('button', { name: 'Book This Slot' }).click()
-  backend.slots.forEach((slot) => {
-    if (slot.doctor_id === 'd1' && slot.id.endsWith('-1-0')) slot.is_booked = true
-  })
+  await page.goto('/doctors/d2')
+  const days = page.getByRole('radiogroup', { name: 'Choose a day' }).getByRole('radio')
+  await days.first().click()
+  await page.getByRole('button', { name: 'Get serial' }).click()
+  backend.days.d2[0].serials_left = 0
   await page.getByRole('button', { name: 'Confirm Booking' }).click()
-  await expect(page.getByText('This slot has already been booked by another patient')).toBeVisible()
-  await expect(page).not.toHaveURL(/slot=/)
+  await expect(page.getByText('All serials for that day are taken')).toBeVisible()
+  await expect(days.first()).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Get serial' })).toHaveCount(0)
 })
 
-test('booking keeps the chosen time when the network fails', async ({ page }) => {
+test('booking keeps the chosen day when the network fails', async ({ page }) => {
   await setup(page)
   await page.goto('/doctors/d1')
-  await page.getByRole('radiogroup', { name: 'Choose a time' }).getByRole('radio').first().click()
-  await page.getByRole('button', { name: 'Book This Slot' }).click()
+  await page.getByRole('radiogroup', { name: 'Choose a day' }).getByRole('radio').first().click()
+  await page.getByRole('button', { name: 'Get serial' }).click()
   await page.route('http://api.test/appointments', (route) => route.abort())
   await page.getByRole('button', { name: 'Confirm Booking' }).click()
   await expect(page.getByText('We couldn’t reach the server.', { exact: false })).toBeVisible()
-  await expect(page).toHaveURL(/slot=/)
+  await expect(page).toHaveURL(/day=/)
 })
 
 test('a chat message that fails offline can be retried without retyping', async ({ page }) => {
@@ -240,19 +242,45 @@ test('failed page data offers a retry', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Dr. Kazi Ahmed' })).toBeVisible()
 })
 
-test('a doctor cannot add overlapping times', async ({ page }) => {
+test('a doctor sets the days they sit and closes a date', async ({ page }) => {
   const backend = await setup(page, { role: 'doctor' })
   await page.goto('/doctor/availability')
-  await page.getByRole('button', { name: 'Add Time' }).first().click()
-  const dialog = page.getByRole('dialog')
-  const existing = backend.slots.find((slot) => slot.id === 'mine-1')
-  const start = new Date(existing?.start_time ?? '')
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(start)
-  const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' }).format(start)
-  await dialog.getByLabel('Day').fill(day)
-  await dialog.getByLabel('Start Time').fill(time)
-  await dialog.getByRole('button', { name: 'Add Time' }).click()
-  await expect(dialog.getByText('This overlaps a time you’ve already added.')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Saturday' })).toBeChecked()
+
+  await page.getByRole('checkbox', { name: 'Tuesday' }).click()
+  await page.getByLabel('Opens at, Tuesday').fill('17:30')
+  await page.getByLabel('Most serials, Tuesday').fill('25')
+  await page.getByRole('button', { name: 'Save weekly plan' }).click()
+  await expect(page.getByText('Weekly plan saved.').first()).toBeVisible()
+  expect(backend.schedule.days).toContainEqual({ weekday: 2, start_time: '17:30', max_serials: 25, minutes_per_patient: 10 })
+
+  const day = backend.days.d0[1].visit_date
+  await page.getByLabel('Date', { exact: true }).fill(day)
+  await page.getByLabel('Reason').fill('Eid holiday')
+  await page.getByRole('button', { name: 'Close this date' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Close this date' }).click()
+  await expect(page.getByText('Eid holiday')).toBeVisible()
+  // The patient who had a serial that day is cancelled
+  expect(backend.appointments[0].status).toBe('cancelled')
+})
+
+test('a doctor works through today in serial order', async ({ page }) => {
+  const backend = await setup(page, { role: 'doctor' })
+  const visit = backend.appointments[0]
+  visit.session_start = new Date(Date.now() - 3600000).toISOString()
+  visit.visit_date = new Date(Date.now() + 6 * 3600000).toISOString().slice(0, 10)
+  const second = { ...visit, id: 'appt-second', serial_no: 2, patient: { id: 'p2', full_name: 'Second Patient' } }
+  backend.appointments.push(second)
+  await page.goto('/doctor/appointments')
+
+  const first = page.getByRole('listitem').filter({ hasText: 'Demo Patient Karim' })
+  await expect(first).toContainText('Serial 1')
+  await first.getByRole('button', { name: 'Seen' }).click()
+  await expect(page.getByText('Marked as seen.').first()).toBeVisible()
+  expect(visit.status).toBe('completed')
+
+  await page.getByRole('listitem').filter({ hasText: 'Second Patient' }).getByRole('button', { name: 'Didn’t come' }).click()
+  expect(second.status).toBe('no_show')
 })
 
 test('patient can delete chat history and close their account', async ({ page }) => {
@@ -410,7 +438,7 @@ test('a directory doctor is labelled unverified and points to the hospital inste
   await expect(page.getByText('Not yet verified')).toBeVisible()
   await expect(page.getByText(/MediMatch has not verified this doctor/)).toBeVisible()
   await expect(page.getByTestId('contact-to-book')).toBeVisible()
-  await expect(page.getByRole('radiogroup', { name: 'Choose a time' })).toHaveCount(0)
+  await expect(page.getByRole('radiogroup', { name: 'Choose a day' })).toHaveCount(0)
   await expect(page.getByText('Fee not listed')).toBeVisible()
   await expect(page.getByText('৳0')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'the original public listing' })).toHaveAttribute('href', /directory\.test/)

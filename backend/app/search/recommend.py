@@ -5,7 +5,7 @@ filtering and multi-factor ranking.
 
 Guarantees:
 1. Supabase is the single source of truth: doctors must be 'approved' and within budget. A doctor
-   who joined MediMatch must have a future unbooked slot. A directory listing has no online booking,
+   who can be booked must have a coming chamber day with serials left. A directory listing has no online booking,
    so it is shown with a note to contact the hospital instead.
 2. Stale or invalid vectors from MongoDB are immediately discarded.
 3. If MongoDB fails or returns insufficient candidates, gracefully falls back to SQL search.
@@ -180,7 +180,7 @@ def _searchable_specialties(candidate_specialties: list[str], strict: bool) -> l
 
 
 def _doctor_query(client: Any, now_iso: str, candidate_specialties: list[str], strict: bool) -> Any:
-    """Approved doctors with a wanted specialty, their open future slots, ready for scoring.
+    """Approved doctors with a wanted specialty, ready for scoring once their chamber days are added.
 
     The specialty filter runs in the database, so a large directory never crowds out a match.
     """
@@ -189,17 +189,23 @@ def _doctor_query(client: Any, now_iso: str, candidate_specialties: list[str], s
         .select(
             "id, user_id, bio, qualifications, years_experience, consultation_fee, clinic_name, city, "
             "verification_status, listing_source, listed_name, designation, profiles(full_name), "
-            "doctor_specialties!inner(specialties!inner(id, name, description)), "
-            "availability_slots(id, start_time, is_booked)"
+            "doctor_specialties!inner(specialties!inner(id, name, description))"
         )
         .eq("verification_status", VerificationStatus.APPROVED.value)
         .in_(
             "doctor_specialties.specialties.name",
             _searchable_specialties(candidate_specialties, strict),
         )
-        .eq("availability_slots.is_booked", False)
-        .gt("availability_slots.start_time", now_iso)
     )
+
+
+def _with_days(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adds each bookable doctor's coming chamber days, in one lookup for all of them."""
+    from app.services.appointment_service import serial_days
+
+    bookable = [str(r["id"]) for r in rows if r.get("listing_source") != "directory"]
+    days = serial_days(bookable) if bookable else {}
+    return [{**r, "_days": days.get(str(r["id"]), [])} for r in rows]
 
 
 def _to_recommendation(
@@ -233,22 +239,16 @@ def _to_recommendation(
     if not _fits_request(spec_names, candidate_specialties, doc.get("city"), city, strict):
         return None
 
-    # Rule 4: A doctor who joined MediMatch must have an open time. A directory listing has no
-    # online booking, and the patient is told to contact the hospital
+    # Rule 4: A doctor who can be booked must have a coming chamber day with serials left. A
+    # directory listing has no online booking, and the patient is told to contact the hospital
     directory = doc.get("listing_source") == "directory"
-    future_slots = sorted(
-        (
-            s
-            for s in doc.get("availability_slots") or []
-            if not s.get("is_booked") and s.get("start_time", "") > now_iso
-        ),
-        key=lambda s: s["start_time"],
-    )
-    if not future_slots and not directory:
+    open_days = [day for day in doc.get("_days") or [] if day.serials_left > 0]
+    if not open_days and not directory:
         return None
 
     years = doc.get("years_experience")
-    soonest = future_slots[0]["start_time"] if future_slots else None
+    soonest = open_days[0].session_start.isoformat() if open_days else None
+    serials_left = sum(day.serials_left for day in open_days)
     score = _calculate_score(
         vector_sim=vector_sim,
         doctor_specialties=spec_names,
@@ -256,7 +256,7 @@ def _to_recommendation(
         years_experience=years,
         fee=fee,
         max_fee=max_fee,
-        available_slots_count=len(future_slots),
+        available_slots_count=serials_left,
     )
 
     return DoctorRecommendation(
@@ -273,7 +273,7 @@ def _to_recommendation(
         clinic_name=doc.get("clinic_name"),
         city=doc.get("city"),
         match_score=round(score * 100, 1),
-        available_slots_count=len(future_slots),
+        available_slots_count=serials_left,
         soonest_slot=soonest,
         listing_source="directory" if directory else "registered",
         online_booking=not directory,
@@ -315,7 +315,7 @@ def _sql_fallback_search(
 
     recommendations = [
         rec
-        for doc in query.execute().data or []
+        for doc in _with_days(query.execute().data or [])
         if (
             rec := _to_recommendation(
                 doc, NEUTRAL_VECTOR_SCORE, candidate_specialties, city, max_fee, now_iso, strict
@@ -388,7 +388,7 @@ def recommend_doctors(
         )
         recommendations = [
             rec
-            for doc in rows
+            for doc in _with_days(rows)
             if (
                 rec := _to_recommendation(
                     doc,

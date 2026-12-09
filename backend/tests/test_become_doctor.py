@@ -4,7 +4,7 @@ import uuid
 
 import psycopg2
 import pytest
-from conftest import STACK, create_mock_jwt, ensure_user
+from conftest import STACK, create_mock_jwt, ensure_user, take_serial
 from fastapi.testclient import TestClient
 
 from app.models.enums import UserRole
@@ -56,13 +56,7 @@ def test_an_older_account_stays_a_patient(client: TestClient):
 
 def test_a_patient_who_booked_stays_a_patient(client: TestClient):
     person = account()
-    slot = sql(
-        "INSERT INTO public.availability_slots (doctor_id, start_time, end_time) "
-        "VALUES ('d0000000-0000-0000-0000-000000000000', now() + interval '900 days' "
-        "+ (random() * interval '100 days'), now() + interval '1000 days') RETURNING id"
-    )[0][0]
-    booked = client.post("/appointments", headers=person["headers"], json={"slot_id": str(slot)})
-    assert booked.status_code == 201, booked.text
+    take_serial(client, person["headers"])
     res = client.post("/auth/become-doctor", headers=person["headers"])
     assert res.status_code == 409
     assert role_of(person["id"]) == "patient"

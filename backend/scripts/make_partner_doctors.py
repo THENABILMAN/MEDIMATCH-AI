@@ -2,13 +2,13 @@
 
 On the owner's instruction, for the university project: the chosen doctors show as verified and
 can be booked. Their fee and any missing experience are made up from their job title, because the
-directory does not list them. Times follow a weekly chamber pattern, the same every week for each
-doctor.
+directory does not list them. Each sits three days a week from 4:00 PM and gives serials, as
+chambers in Bangladesh do, with more serials a day for more senior doctors.
 
 Usage:
     python backend/scripts/make_partner_doctors.py --dry-run     # show what would change
     python backend/scripts/make_partner_doctors.py               # choose 1,000 doctors
-    python backend/scripts/make_partner_doctors.py --top-up      # add times for the next 14 days
+    python backend/scripts/make_partner_doctors.py --top-up      # give any partner without a plan its weekly plan
     python backend/scripts/make_partner_doctors.py --undo        # put them back as they were
 
 The first run saves what it changes to backups/partner_doctors.csv, which --undo reads.
@@ -20,9 +20,7 @@ import hashlib
 import random
 import sys
 from collections import defaultdict
-from datetime import date, datetime, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -36,14 +34,13 @@ from psycopg2.extras import execute_values
 
 from app.core.config import settings
 
-DHAKA = ZoneInfo("Asia/Dhaka")
 BACKUP = backend_dir.parent / "backups" / "partner_doctors.csv"
-DAYS_AHEAD = 14
-SLOT_MINUTES = 30
-# Saturday to Thursday. Friday is the weekend
+# Saturday to Thursday, counted as Python does (Monday is 0). Friday is the weekend
 WORKING_DAYS = [5, 6, 0, 1, 2, 3]
-# Chamber hours: evenings are most common in Bangladesh
-CHAMBERS = [(17, 20), (18, 21), (16, 19), (19, 22), (10, 13), (15, 18)]
+# Chambers open in the evening, on the owner's choice
+OPENS = "16:00"
+MINUTES_PER_PATIENT = 10
+SERIALS = {"professor": 40, "associate": 35, "assistant": 30, "consultant": 25, "other": 20}
 
 # Fees in taka, from the job title. Lower for dental and talking therapies
 FEES = {
@@ -77,13 +74,14 @@ def rank(designation: str | None) -> str:
 
 
 def seed_for(doctor_id: str) -> int:
-    """The same doctor always gets the same chamber pattern, so top-ups match earlier weeks."""
+    """The same doctor always gets the same chamber days."""
     return int(hashlib.sha256(str(doctor_id).encode()).hexdigest()[:8], 16)
 
 
-def chamber(doctor_id: str) -> tuple[list[int], tuple[int, int]]:
+def chamber_days(doctor_id: str) -> list[int]:
+    """Three working days, the same ones every week, as Postgres counts them (Sunday is 0)."""
     rng = random.Random(seed_for(doctor_id))
-    return sorted(rng.sample(WORKING_DAYS, 3)), rng.choice(CHAMBERS)
+    return sorted((day + 1) % 7 for day in rng.sample(WORKING_DAYS, 3))
 
 
 def connect():
@@ -183,40 +181,32 @@ def convert(count: int, dry_run: bool) -> None:
 
 
 def top_up() -> None:
-    """Adds each partner's chamber times for the next two weeks. Existing times are left alone."""
-    today = datetime.now(DHAKA).date()
-    now = datetime.now(DHAKA)
+    """Gives every partner without a weekly plan its own. Plans already there are left alone."""
     with connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id FROM public.doctor_profiles WHERE listing_source = 'partner'")
-        rows = []
-        for (doctor_id,) in cur.fetchall():
-            days, (start_hour, end_hour) = chamber(str(doctor_id))
-            for offset in range(DAYS_AHEAD + 1):
-                day: date = today + timedelta(days=offset)
-                if day.weekday() not in days:
-                    continue
-                start = datetime(day.year, day.month, day.day, start_hour, tzinfo=DHAKA)
-                while start.hour < end_hour:
-                    end = start + timedelta(minutes=SLOT_MINUTES)
-                    if start > now:
-                        rows.append((str(doctor_id), start, end))
-                    start = end
-        cur.execute(
-            "CREATE TEMP TABLE new_slots (doctor_id uuid, start_time timestamptz, end_time timestamptz) ON COMMIT DROP"
-        )
-        execute_values(cur, "INSERT INTO new_slots VALUES %s", rows, page_size=5000)
         cur.execute(
             """
-            INSERT INTO public.availability_slots (doctor_id, start_time, end_time)
-            SELECT n.doctor_id, n.start_time, n.end_time FROM new_slots n
-            WHERE NOT EXISTS (
-                SELECT 1 FROM public.availability_slots s
-                WHERE s.doctor_id = n.doctor_id
-                  AND tstzrange(s.start_time, s.end_time) && tstzrange(n.start_time, n.end_time)
+            SELECT d.id, d.designation FROM public.doctor_profiles d
+            WHERE d.listing_source = 'partner'
+              AND NOT EXISTS (SELECT 1 FROM public.chamber_schedules c WHERE c.doctor_id = d.id)
+            """
+        )
+        rows = [
+            (str(doctor_id), weekday, OPENS, SERIALS[rank(designation)], MINUTES_PER_PATIENT)
+            for doctor_id, designation in cur.fetchall()
+            for weekday in chamber_days(str(doctor_id))
+        ]
+        if rows:
+            execute_values(
+                cur,
+                """
+                INSERT INTO public.chamber_schedules
+                    (doctor_id, weekday, start_time, max_serials, minutes_per_patient)
+                VALUES %s ON CONFLICT (doctor_id, weekday) DO NOTHING
+                """,
+                rows,
+                page_size=5000,
             )
-            """
-        )
-        print(f"[SUCCESS] Added {cur.rowcount} open times for the next {DAYS_AHEAD} days")
+        print(f"[SUCCESS] {len(rows) // 3} partner doctors got a weekly plan from {OPENS}")
 
 
 def undo() -> None:
@@ -234,7 +224,7 @@ def undo() -> None:
                 "[ERROR] These doctors have appointments, which must be kept. Nothing was changed."
             )
         cur.execute(
-            "DELETE FROM public.availability_slots WHERE doctor_id = ANY(%s::uuid[])", (ids,)
+            "DELETE FROM public.chamber_schedules WHERE doctor_id = ANY(%s::uuid[])", (ids,)
         )
         removed = cur.rowcount
         execute_values(
@@ -247,7 +237,7 @@ def undo() -> None:
             """,
             [(r["id"], r["consultation_fee"] or None, r["years_experience"] or None) for r in rows],
         )
-        print(f"[SUCCESS] {cur.rowcount} doctors restored and {removed} times removed")
+        print(f"[SUCCESS] {cur.rowcount} doctors restored and {removed} weekly sittings removed")
     BACKUP.rename(BACKUP.with_suffix(".undone.csv"))
     update_search_index(ids, "directory")
 
@@ -269,7 +259,9 @@ if __name__ == "__main__":
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     action = parser.add_mutually_exclusive_group()
-    action.add_argument("--top-up", action="store_true", help="Only add the next 14 days of times")
+    action.add_argument(
+        "--top-up", action="store_true", help="Give any partner without one its weekly plan"
+    )
     action.add_argument("--undo", action="store_true", help="Put the doctors back as they were")
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--dry-run", action="store_true")

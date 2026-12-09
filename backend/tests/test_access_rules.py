@@ -37,8 +37,8 @@ def test_admin_cannot_use_doctor_routes(client, admin_token):
 
 
 def test_doctor_cannot_book_an_appointment(client, doctor_token):
-    slot = "00000000-0000-0000-0000-000000000000"
-    res = client.post("/appointments", headers=headers(doctor_token), json={"slot_id": slot})
+    body = {"doctor_id": "d0000000-0000-0000-0000-000000000000", "visit_date": "2030-01-05"}
+    res = client.post("/appointments", headers=headers(doctor_token), json=body)
     assert res.status_code == 403
 
 
@@ -51,7 +51,7 @@ def test_only_patients_can_request_recommendations(client, doctor_token):
     "method, path",
     [
         ("get", f"/doctors/{NOT_A_UUID}"),
-        ("get", f"/doctors/{NOT_A_UUID}/slots"),
+        ("get", f"/doctors/{NOT_A_UUID}/days"),
         ("get", f"/doctors/credentials/{NOT_A_UUID}/url"),
         ("get", f"/chat/conversations/{NOT_A_UUID}"),
         ("post", f"/appointments/{NOT_A_UUID}/cancel"),
@@ -62,8 +62,16 @@ def test_malformed_ids_are_rejected(client, patient_token, method, path):
     assert res.status_code == 422
 
 
-def test_malformed_slot_id_is_rejected(client, patient_token):
-    res = client.post("/appointments", headers=headers(patient_token), json={"slot_id": NOT_A_UUID})
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"doctor_id": NOT_A_UUID, "visit_date": "2030-01-05"},
+        {"doctor_id": "d0000000-0000-0000-0000-000000000000", "visit_date": "soon"},
+        {"slot_id": "d0000000-0000-0000-0000-000000000000"},
+    ],
+)
+def test_a_malformed_booking_is_rejected(client, patient_token, body):
+    res = client.post("/appointments", headers=headers(patient_token), json=body)
     assert res.status_code == 422
 
 

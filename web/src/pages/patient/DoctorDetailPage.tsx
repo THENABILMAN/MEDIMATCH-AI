@@ -3,10 +3,10 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
-import { useBookSlot, useDoctor, useDoctorSlots } from '../../api/hooks'
+import { useBookSerial, useDoctor, useDoctorDays } from '../../api/hooks'
 import { DoctorCardDetailed } from '../../components/domain/doctor-card'
 import { isDirectoryListing } from '../../components/domain/doctor-facts'
-import { SlotPicker } from '../../components/domain/slot-picker'
+import { SerialPicker } from '../../components/domain/serial-picker'
 import { Banner } from '../../components/ui/banner'
 import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/dialog'
@@ -16,7 +16,7 @@ import { Skeleton } from '../../components/ui/skeleton'
 import { useToast } from '../../components/ui/toast'
 import { useAuth } from '../../contexts/AuthContext'
 import { errorMessage } from '../../lib/errors'
-import { formatCurrency, formatDateTime } from '../../lib/format'
+import { formatCurrency, formatShortDate, formatTime } from '../../lib/format'
 import { useUrlState } from '../../lib/url-state'
 
 function BookingPanel({ doctorId, doctorName, fee }: { doctorId: string; doctorName: string; fee: number }) {
@@ -26,34 +26,32 @@ function BookingPanel({ doctorId, doctorName, fee }: { doctorId: string; doctorN
   const navigate = useNavigate()
   const location = useLocation()
   const { params, set } = useUrlState()
-  const slots = useDoctorSlots(doctorId)
-  const book = useBookSlot(doctorId)
+  const days = useDoctorDays(doctorId)
+  const book = useBookSerial(doctorId)
   const [confirming, setConfirming] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
 
-  const day = params.get('day') ?? undefined
-  const slotId = params.get('slot') ?? undefined
-  const slot = slots.data?.find((item) => item.id === slotId)
+  const chosen = days.data?.find((day) => day.visit_date === params.get('day') && day.serials_left > 0)
 
-  if (slots.isPending) {
+  if (days.isPending) {
     return (
       <div role="status">
         <span className="sr-only">{t('common.loading')}</span>
         <div className="flex gap-2">
           {[0, 1, 2, 3].map((item) => (
-            <Skeleton key={item} className="h-16 w-14" />
+            <Skeleton key={item} className="h-20 w-16" />
           ))}
         </div>
         <Skeleton className="mt-4 h-24" />
       </div>
     )
   }
-  if (slots.isError) return <ErrorState error={slots.error} onRetry={() => void slots.refetch()} />
-  if (slots.data.length === 0) {
+  if (days.isError) return <ErrorState error={days.error} onRetry={() => void days.refetch()} />
+  if (days.data.length === 0) {
     return (
       <EmptyState
-        title={t('booking.noSlotsTitle')}
-        description={t('booking.noSlotsBody')}
+        title={t('booking.noDaysTitle')}
+        description={t('booking.noDaysBody')}
         action={
           <Button asChild variant="secondary">
             <Link to="/doctors">{t('booking.otherDoctors')}</Link>
@@ -64,27 +62,31 @@ function BookingPanel({ doctorId, doctorName, fee }: { doctorId: string; doctorN
   }
 
   async function confirmBooking() {
-    if (!slot) return
+    if (!chosen) return
     setFailure(null)
     try {
-      const appointment = await book.mutateAsync(slot.id)
-      toast(t('booking.held', { doctor: doctorName, time: formatDateTime(slot.start_time, i18n.language) }))
+      const appointment = await book.mutateAsync(chosen.visit_date)
+      toast(
+        t('booking.held', {
+          doctor: doctorName,
+          serial: appointment.serial_no ?? chosen.next_serial,
+          date: formatShortDate(chosen.session_start, i18n.language),
+        })
+      )
       navigate(`/appointments/${appointment.id}/pay`)
     } catch (error) {
       setConfirming(false)
       setFailure(errorMessage(error, t))
-      if (error instanceof ApiError && error.status === 409) set({ slot: undefined }, { replace: true })
+      if (error instanceof ApiError && error.status === 409) void days.refetch()
     }
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <SlotPicker
-        slots={slots.data}
-        selectedDay={day}
-        selectedSlotId={slotId}
-        onDayChange={(next) => set({ day: next, slot: undefined }, { replace: true })}
-        onSlotChange={(next) => set({ slot: next }, { replace: true })}
+      <SerialPicker
+        days={days.data}
+        selectedDay={chosen?.visit_date}
+        onDayChange={(next) => set({ day: next }, { replace: true })}
       />
 
       {failure && <Banner tone="warning">{failure}</Banner>}
@@ -97,11 +99,11 @@ function BookingPanel({ doctorId, doctorName, fee }: { doctorId: string; doctorN
         </Button>
       ) : role !== 'patient' ? (
         <Banner>{t('booking.patientsOnly')}</Banner>
-      ) : slot ? (
-        <Button onClick={() => setConfirming(true)}>{t('booking.bookThisSlot')}</Button>
+      ) : chosen ? (
+        <Button onClick={() => setConfirming(true)}>{t('booking.getSerial')}</Button>
       ) : (
         <p aria-live="polite" className="body-6 text-muted">
-          {t('booking.pickTime')}
+          {t('booking.pickDay')}
         </p>
       )}
 
@@ -111,10 +113,11 @@ function BookingPanel({ doctorId, doctorName, fee }: { doctorId: string; doctorN
         destructive={false}
         title={t('booking.confirmTitle')}
         description={
-          slot
+          chosen
             ? t('booking.confirmBody', {
                 doctor: doctorName,
-                time: formatDateTime(slot.start_time, i18n.language),
+                date: formatShortDate(chosen.session_start, i18n.language),
+                opens: formatTime(chosen.session_start, i18n.language),
                 fee: formatCurrency(fee, i18n.language),
               })
             : ''
@@ -127,7 +130,6 @@ function BookingPanel({ doctorId, doctorName, fee }: { doctorId: string; doctorN
     </div>
   )
 }
-
 export default function DoctorDetailPage() {
   const { t } = useTranslation()
   const { id = '' } = useParams()

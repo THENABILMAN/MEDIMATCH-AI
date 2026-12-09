@@ -1,11 +1,19 @@
 """bKash and Nagad payments: deposits, holds, admin checks, refunds and doctor dues."""
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import psycopg2
 import pytest
-from conftest import STACK, confirm_appointment, create_mock_jwt, new_transaction_id, pay_deposit
+from conftest import (
+    STACK,
+    confirm_appointment,
+    create_mock_jwt,
+    new_transaction_id,
+    next_serial_day,
+    pay_deposit,
+    take_serial,
+)
 
 from app.core.config import settings
 from app.models.enums import UserRole
@@ -51,34 +59,22 @@ def doctor() -> dict:
     )
 
 
-def make_slot(doctor_id: str = DOCTOR_ID) -> str:
-    start = datetime.now(UTC) + timedelta(days=500, minutes=uuid.uuid4().int % 500000)
-    return str(
-        sql(
-            "INSERT INTO public.availability_slots (doctor_id, start_time, end_time) VALUES (%s, %s, %s) RETURNING id",
-            (doctor_id, start, start + timedelta(minutes=30)),
-        )[0][0]
-    )
-
-
 def fee(doctor_id: str = DOCTOR_ID) -> float:
     return float(
         sql("SELECT consultation_fee FROM public.doctor_profiles WHERE id = %s", (doctor_id,))[0][0]
     )
 
 
-def book(client, patient: dict, slot: str | None = None) -> dict:
-    res = client.post(
-        "/appointments", headers=patient["headers"], json={"slot_id": slot or make_slot()}
+def book(client, patient: dict, doctor_id: str = DOCTOR_ID, day: str | None = None) -> dict:
+    return take_serial(client, patient["headers"], doctor_id, day)
+
+
+def serial_released(appointment: dict) -> bool:
+    """A released serial no longer counts against the day, and its number is never given again."""
+    return (
+        sql("SELECT status FROM public.appointments WHERE id = %s", (appointment["id"],))[0][0]
+        == "cancelled"
     )
-    assert res.status_code == 201, res.text
-    return res.json()
-
-
-def slot_is_free(appointment: dict) -> bool:
-    return not sql(
-        "SELECT is_booked FROM public.availability_slots WHERE id = %s", (appointment["slot_id"],)
-    )[0][0]
 
 
 def payment_row(payment_id: str) -> dict:
@@ -103,7 +99,7 @@ def test_booking_holds_the_time_and_asks_for_ten_percent(client, patient):
     assert appointment["status"] == "pending_payment"
     assert appointment["deposit_bdt"] == -(-fee() * 10 // 100)
     assert appointment["hold_expires_at"] is not None
-    assert not slot_is_free(appointment)
+    assert appointment["serial_no"] >= 1 and not serial_released(appointment)
 
 
 def test_a_verified_deposit_confirms_the_appointment(client, patient):
@@ -137,7 +133,7 @@ def test_a_rejected_deposit_cancels_and_frees_the_time(client, patient, admin):
     assert res.status_code == 200
     assert res.json()["status"] == "rejected"
     assert res.json()["review_note"] == "No money arrived"
-    assert slot_is_free(appointment)
+    assert serial_released(appointment)
     status = sql(
         "SELECT status, cancelled_by FROM public.appointments WHERE id = %s", (appointment["id"],)
     )[0]
@@ -158,8 +154,8 @@ def test_an_unpaid_hold_runs_out_and_frees_the_time(client, patient):
         "UPDATE public.appointments SET hold_expires_at = now() - interval '1 minute' WHERE id = %s",
         (appointment["id"],),
     )
-    client.get(f"/doctors/{DOCTOR_ID}/slots")  # anyone looking at times releases it
-    assert slot_is_free(appointment)
+    client.get(f"/doctors/{DOCTOR_ID}/days")  # anyone looking at the days releases it
+    assert serial_released(appointment)
 
     res = client.post(
         f"/appointments/{appointment['id']}/payment",
@@ -173,18 +169,15 @@ def test_an_unpaid_hold_runs_out_and_frees_the_time(client, patient):
     assert res.status_code == 410
 
 
-def test_a_held_time_cannot_be_booked_by_someone_else(client, patient):
-    slot = make_slot()
-    book(client, patient, slot)
+def test_a_held_serial_is_not_given_to_someone_else(client, patient):
+    day = next_serial_day()
+    held = book(client, patient, day=day)
     other = {
         "headers": headers(
             create_mock_jwt(str(uuid.uuid4()), "o@tests.invalid", UserRole.PATIENT, "O")
         )
     }
-    assert (
-        client.post("/appointments", headers=other["headers"], json={"slot_id": slot}).status_code
-        == 409
-    )
+    assert book(client, other, day=day)["serial_no"] == held["serial_no"] + 1
 
 
 # Transaction IDs
@@ -333,7 +326,7 @@ def test_cancelling_before_paying_owes_nothing(client, patient):
         ).status_code
         == 200
     )
-    assert slot_is_free(appointment)
+    assert serial_released(appointment)
 
 
 def test_no_cancelling_while_the_payment_is_checked(client, patient):
@@ -495,21 +488,25 @@ def test_a_partner_doctor_can_be_booked_and_a_directory_one_cannot(client, patie
                 (source, f"Dr. {source.title()} Test"),
             )[0][0]
         )
+    for doctor_id in made:
+        sql(
+            "INSERT INTO public.chamber_schedules (doctor_id, weekday, start_time) "
+            "SELECT %s, d, '16:00' FROM generate_series(0, 6) d",
+            (doctor_id,),
+        )
     try:
-        partner = book(client, patient, make_slot(str(made[0])))
+        partner = book(client, patient, str(made[0]))
         assert partner["deposit_bdt"] == 100
         assert partner["doctor"]["full_name"] == "Dr. Partner Test"
         res = client.post(
-            "/appointments", headers=patient["headers"], json={"slot_id": make_slot(str(made[1]))}
+            "/appointments",
+            headers=patient["headers"],
+            json={"doctor_id": str(made[1]), "visit_date": next_serial_day()},
         )
         assert res.status_code == 400
     finally:
         sql(
             "DELETE FROM public.appointments WHERE doctor_id = ANY(%s::uuid[])",
-            ([str(m) for m in made],),
-        )
-        sql(
-            "DELETE FROM public.availability_slots WHERE doctor_id = ANY(%s::uuid[])",
             ([str(m) for m in made],),
         )
         sql(

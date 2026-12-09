@@ -216,9 +216,8 @@ def test_doctors_cannot_close_accounts_here(account_client):
 def test_upcoming_appointment_blocks_account_closure(account_client):
     client = account_client(
         {
-            "appointments": [
-                {"id": "a1", "availability_slots": {"start_time": "2999-01-01T00:00:00+00:00"}}
-            ]
+            # The query asks the database for upcoming visits only, so any row returned is one
+            "appointments": [{"id": "a1"}]
         }
     )
 
@@ -232,9 +231,8 @@ def test_upcoming_appointment_blocks_account_closure(account_client):
 def test_closing_account_clears_identity_and_chat_but_not_appointments(account_client):
     client = account_client(
         {
-            "appointments": [
-                {"id": "a1", "availability_slots": {"start_time": "2001-01-01T00:00:00+00:00"}}
-            ],
+            # Past visits never come back from the upcoming visit query
+            "appointments": [],
             "conversations": [{"id": "c1"}],
         }
     )

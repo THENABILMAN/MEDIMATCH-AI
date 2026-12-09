@@ -2,7 +2,13 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useAppointments, useCancelAppointment, usePaymentInfo } from '../../api/hooks'
-import { AppointmentPanel, appointmentTab, AppointmentsSkeleton, type AppointmentTab } from '../../components/domain/appointment-list'
+import {
+  AppointmentPanel,
+  appointmentTab,
+  AppointmentsSkeleton,
+  patientsAhead,
+  type AppointmentTab,
+} from '../../components/domain/appointment-list'
 import { AppointmentRow } from '../../components/domain/appointment-row'
 import { PaymentStatusLine } from '../../components/domain/payment-status'
 import { PageHeader } from '../../components/layout/page-header'
@@ -15,11 +21,30 @@ import { ErrorState } from '../../components/ui/query-state'
 import { Tabs } from '../../components/ui/tabs'
 import { useToast } from '../../components/ui/toast'
 import { errorMessage } from '../../lib/errors'
-import { formatCurrency, formatDateTime } from '../../lib/format'
+import { formatCurrency, formatShortDate } from '../../lib/format'
 import { useUrlState } from '../../lib/url-state'
 import type { Appointment } from '../../types'
 
 const TABS: AppointmentTab[] = ['upcoming', 'past', 'cancelled']
+
+function chamberOpened(appointment: Appointment, now: number): boolean {
+  const opens = appointment.session_start ?? appointment.start_time
+  return Boolean(opens) && new Date(opens ?? '').getTime() <= now
+}
+
+/** On the day: which serial the doctor is on, and how many are ahead. */
+function NowServing({ appointment }: { appointment: Appointment }) {
+  const { t } = useTranslation()
+  const ahead = patientsAhead(appointment)
+  if (ahead === null || appointment.status !== 'booked') return null
+  return (
+    <p className="mb-1 body-5 text-primary-hover" aria-live="polite">
+      {ahead === 0
+        ? t('appointments.yourTurnNow', { serial: appointment.now_serving })
+        : t('appointments.nowServing', { serial: appointment.now_serving, count: ahead })}
+    </p>
+  )
+}
 
 export default function MyAppointmentsPage() {
   const { t, i18n } = useTranslation()
@@ -86,7 +111,12 @@ export default function MyAppointmentsPage() {
                 detail={[appointment.doctor?.specialties.join(', '), appointment.doctor?.clinic_name, appointment.doctor?.city]
                   .filter(Boolean)
                   .join(' · ')}
-                note={<PaymentStatusLine appointment={appointment} />}
+                note={
+                  <>
+                    <NowServing appointment={appointment} />
+                    <PaymentStatusLine appointment={appointment} />
+                  </>
+                }
                 actions={
                   tab === 'upcoming' ? (
                     <>
@@ -95,7 +125,7 @@ export default function MyAppointmentsPage() {
                           <Link to={`/appointments/${appointment.id}/pay`}>{t('payment.payDeposit')}</Link>
                         </Button>
                       )}
-                      {appointment.payment?.status !== 'pending' && (
+                      {appointment.payment?.status !== 'pending' && !chamberOpened(appointment, now) && (
                         <Button variant="secondary" size="sm" onClick={() => setCancelling(appointment)}>
                           {t('appointments.cancel')}
                         </Button>
@@ -117,7 +147,8 @@ export default function MyAppointmentsPage() {
           <>
             {t('appointments.cancelBody', {
               doctor: cancelling?.doctor?.full_name ?? '',
-              time: cancelling?.start_time ? formatDateTime(cancelling.start_time, i18n.language) : '',
+              serial: cancelling?.serial_no ?? '',
+              date: cancelling?.session_start ? formatShortDate(cancelling.session_start, i18n.language) : '',
             })}
             {cancelling?.payment?.status === 'verified' && (
               <span className="mt-2 block">

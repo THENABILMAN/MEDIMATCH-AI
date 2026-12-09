@@ -1,4 +1,4 @@
-import type { Appointment, AvailabilitySlot, DoctorProfile, Specialty, UserProfile, UserRole } from '../../src/types'
+import type { Appointment, DoctorProfile, SerialDay, Specialty, UserProfile, UserRole } from '../../src/types'
 
 // Shaped from backend/scripts/seed.py. Used only by tests and never shipped.
 export const SPECIALTIES: Specialty[] = [
@@ -43,25 +43,25 @@ export const DOCTORS: DoctorProfile[] = [
   },
 ]
 
-export function buildSlots(doctorId: string): AvailabilitySlot[] {
-  const slots: AvailabilitySlot[] = []
-  const base = new Date()
-  base.setUTCHours(4, 0, 0, 0)
-  for (let day = 1; day <= 3; day += 1) {
-    for (let hour = 0; hour < 4; hour += 1) {
-      const start = new Date(base.getTime() + day * 86400000 + hour * 3600000)
-      slots.push({
-        id: `${doctorId}-slot-${day}-${hour}`,
-        doctor_id: doctorId,
-        start_time: start.toISOString(),
-        end_time: new Date(start.getTime() + 30 * 60000).toISOString(),
-        is_booked: false,
-      })
-    }
-  }
-  return slots
+/** A Dhaka date some days from now, as YYYY-MM-DD. */
+export function dhakaDate(daysAhead: number): string {
+  return new Date(Date.now() + 6 * 3600000 + daysAhead * 86400000).toISOString().slice(0, 10)
 }
 
+/** The doctor sits the next six days from 4:00 PM Dhaka time, 10:00 in UTC, with 30 serials each. */
+export function buildDays(): SerialDay[] {
+  return [1, 2, 3, 4, 5, 6].map((ahead) => {
+    const visit_date = dhakaDate(ahead)
+    return {
+      visit_date,
+      session_start: `${visit_date}T10:00:00Z`,
+      max_serials: 30,
+      serials_left: 30,
+      minutes_per_patient: 10,
+      next_serial: 1,
+    }
+  })
+}
 export const USERS: Record<UserRole, UserProfile> = {
   patient: {
     id: 'a0000000-0000-0000-0000-000000000002',
@@ -94,16 +94,20 @@ export const EMERGENCY_REPLY =
 export const DISCLAIMER =
   'Hello! I am your MediMatch Assistant.\n\nMedical Disclaimer: I am an AI assistant designed solely to help you find qualified medical specialists. I do not provide medical diagnosis, clinical treatment plans, or drug prescriptions. If you are experiencing a life-threatening medical emergency, please call 999 immediately.\n\nPlease describe your symptoms, how long you\'ve had them, and your preferred city or location.'
 
-export function appointmentFor(doctorProfile: DoctorProfile, slot: AvailabilitySlot, patient: UserProfile): Appointment {
+export function appointmentFor(doctorProfile: DoctorProfile, day: SerialDay, patient: UserProfile, serial = day.next_serial): Appointment {
+  const turn = new Date(new Date(day.session_start).getTime() + (serial - 1) * day.minutes_per_patient * 60000)
   return {
-    id: `appt-${slot.id}`,
+    id: `appt-${doctorProfile.id}-${day.visit_date}-${serial}`,
     patient_id: patient.id,
     doctor_id: doctorProfile.id,
-    slot_id: slot.id,
     status: 'booked',
+    visit_date: day.visit_date,
+    serial_no: serial,
+    session_start: day.session_start,
+    now_serving: null,
     created_at: new Date().toISOString(),
-    start_time: slot.start_time,
-    end_time: slot.end_time,
+    start_time: turn.toISOString(),
+    end_time: new Date(turn.getTime() + day.minutes_per_patient * 60000).toISOString(),
     doctor: {
       id: doctorProfile.id,
       full_name: doctorProfile.full_name ?? '',

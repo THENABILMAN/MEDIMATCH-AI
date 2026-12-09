@@ -1,7 +1,7 @@
 import { MagnifyingGlass } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
-import { useDoctorSearch, useSpecialties, useDoctorsSlots } from '../../api/hooks'
-import { nextOpenSlot } from '../../lib/slots'
+import { useDoctorSearch, useSpecialties, useDoctorsDays } from '../../api/hooks'
+import { nextOpenDay } from '../../lib/serials'
 import { DoctorCardCompact } from '../../components/domain/doctor-card'
 import { FilterBar } from '../../components/domain/filter-bar'
 import { PageHeader } from '../../components/layout/page-header'
@@ -57,7 +57,7 @@ export default function DoctorSearchPage() {
     page_size: PAGE_SIZE,
   })
 
-  const slots = useDoctorsSlots(search.data?.items.map((doctor) => doctor.id) ?? [])
+  const slots = useDoctorsDays(search.data?.items.map((doctor) => doctor.id) ?? [])
   const activeCount = [specialty, city, maxFee, sortBy].filter(Boolean).length
 
   function setFilter(changes: Record<string, string>) {
@@ -195,7 +195,7 @@ export default function DoctorSearchPage() {
             <ul className="rounded-xl border border-border bg-surface">
               {search.data.items.map((doctor, index) => (
                 <li key={doctor.id} className="border-b border-border last:border-b-0">
-                  <DoctorCardCompact doctor={doctor} soonest={nextOpenSlot(slots[index]?.data)?.start_time} />
+                  <DoctorCardCompact doctor={doctor} soonest={nextOpenDay(slots[index]?.data)?.session_start} />
                 </li>
               ))}
             </ul>

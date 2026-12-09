@@ -4,15 +4,18 @@ These settings are applied before the app is imported, so values in .env cannot 
 suite: a real project once picked up approved fake doctors from these tests.
 """
 
+import itertools
 import json
 import os
 import shutil
 import subprocess
 import time
 import uuid
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import jwt
 import psycopg2
@@ -130,6 +133,76 @@ def pytest_collection_finish(session: pytest.Session) -> None:
     from scripts.seed import run_seed
 
     run_seed()
+    _fresh_chamber_for_tests()
+
+
+DEMO_DOCTOR_ID = "d0000000-0000-0000-0000-000000000000"
+DHAKA = ZoneInfo("Asia/Dhaka")
+_serial_days = itertools.count()
+
+
+def _fresh_chamber_for_tests() -> None:
+    """The main test doctor sits daily with room for many serials, and starts each run empty."""
+    conn = psycopg2.connect(STACK["DB_URL"])
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE public.chamber_schedules SET max_serials = 200 WHERE doctor_id = %s",
+                (DEMO_DOCTOR_ID,),
+            )
+            cur.execute(
+                "SELECT id FROM public.appointments WHERE doctor_id = %s AND visit_date >= current_date",
+                (DEMO_DOCTOR_ID,),
+            )
+            ids = [row[0] for row in cur.fetchall()]
+            if ids:
+                cur.execute(
+                    "DELETE FROM public.payments WHERE appointment_id = ANY(%s::uuid[])", (ids,)
+                )
+                cur.execute("DELETE FROM public.appointments WHERE id = ANY(%s::uuid[])", (ids,))
+    finally:
+        conn.close()
+
+
+def dhaka_day(days_ahead: int) -> str:
+    return (datetime.now(DHAKA).date() + timedelta(days=days_ahead)).isoformat()
+
+
+def next_serial_day() -> str:
+    """A different coming day on each call, so one patient's serials never clash."""
+    return dhaka_day(1 + next(_serial_days) % 14)
+
+
+def take_serial(
+    client: TestClient, headers: dict, doctor_id: str = DEMO_DOCTOR_ID, day: str | None = None
+) -> dict:
+    """Takes a serial on a coming day the doctor sits. Returns the held appointment."""
+    res = client.post(
+        "/appointments",
+        headers=headers,
+        json={"doctor_id": doctor_id, "visit_date": day or next_serial_day()},
+    )
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
+def open_chamber_now(appointment_id: str) -> None:
+    """Moves a visit to a chamber that opened an hour ago, so it can be seen or marked."""
+    conn = psycopg2.connect(STACK["DB_URL"])
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE public.appointments
+                SET session_start = now() - interval '1 hour',
+                    scheduled_start = now() - interval '1 hour',
+                    scheduled_end = now() - interval '50 minutes'
+                WHERE id = %s
+                """,
+                (appointment_id,),
+            )
+    finally:
+        conn.close()
 
 
 def _decode_test_token(token: str) -> dict[str, Any]:

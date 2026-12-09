@@ -163,16 +163,14 @@ def journey(j: Journey, created: list[str]) -> int:
     j.step("approved doctor is public", j.http.get(f"/doctors/{doctor_id}").status_code == 200)
     j.step("vector appears in MongoDB", wait_for(lambda: vector_exists(doctor_id)))
 
-    # Doctor opens a slot
-    start = time.time() + 86400 * 3
-    iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa: E731
-    res = j.http.post(
-        "/doctors/me/slots",
+    # Doctor sits every day from 4:00 PM and gives serials
+    res = j.http.put(
+        "/doctors/me/schedule",
         headers=doctor["headers"],
-        json={"start_time": iso(start), "end_time": iso(start + 1800)},
+        json={"days": [{"weekday": d, "start_time": "16:00", "max_serials": 30} for d in range(7)]},
     )
-    j.step("doctor creates a slot", res.status_code == 201, res.status_code)
-    slot = res.json()["id"]
+    j.step("doctor sets a chamber plan", res.status_code == 200, res.status_code)
+    visit_day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 86400 * 3))
 
     # Patient chats and gets recommendations
     patient = j.register("patient")
@@ -222,24 +220,23 @@ def journey(j: Journey, created: list[str]) -> int:
         emergency.get("is_emergency") is True and not emergency.get("recommendations"),
     )
 
-    # Booking, and a double-booking attempt
-    res = j.http.post("/appointments", headers=patient["headers"], json={"slot_id": slot})
-    j.step("patient books the slot", res.status_code == 201, res.status_code)
+    # Taking a serial, and asking for the same day ten times at once
+    booking = {"doctor_id": doctor_id, "visit_date": visit_day}
+    res = j.http.post("/appointments", headers=patient["headers"], json=booking)
+    j.step("patient takes serial 1", res.status_code == 201 and res.json()["serial_no"] == 1)
     appointment = res.json()["id"]
 
     rival = j.register("patient")
     with concurrent.futures.ThreadPoolExecutor(10) as pool:
-        codes = list(
+        codes = sorted(
             pool.map(
                 lambda _: (
-                    j.http.post(
-                        "/appointments", headers=rival["headers"], json={"slot_id": slot}
-                    ).status_code
+                    j.http.post("/appointments", headers=rival["headers"], json=booking).status_code
                 ),
                 range(10),
             )
         )
-    j.step("double booking refused", set(codes) == {409}, codes)
+    j.step("one serial a patient a day", codes == [201] + [409] * 9, codes)
 
     # Patient removes their data
     res = j.http.post(f"/appointments/{appointment}/cancel", headers=patient["headers"], json={})

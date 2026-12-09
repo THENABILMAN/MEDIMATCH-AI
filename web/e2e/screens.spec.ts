@@ -58,7 +58,7 @@ const SCREENS: Screen[] = [
   { name: 'doctor-search', path: '/doctors', ready: heading(/Dr. Kazi Ahmed/i) },
   { name: 'doctor-search-empty', path: '/doctors?city=Khulna', ready: heading(/No Doctors Match/i) },
   { name: 'doctor-detail', path: '/doctors/d1', ready: heading(/Book an Appointment/i), act: async (page) => {
-    await expect(page.getByRole('radiogroup', { name: 'Choose a time' })).toBeVisible()
+    await expect(page.getByRole('radiogroup', { name: 'Choose a day' })).toBeVisible()
     await page.getByRole('radio').nth(5).click()
   } },
   { name: 'appointments', path: '/appointments', ready: heading('My Appointments'), act: async (page) => {
@@ -72,7 +72,7 @@ const SCREENS: Screen[] = [
   } },
   { name: 'doctor-credentials', path: '/doctor/credentials', options: { role: 'doctor' }, ready: heading(/No Documents Yet/i) },
   { name: 'doctor-verification', path: '/doctor/verification', options: { role: 'doctor' }, ready: heading('History') },
-  { name: 'doctor-availability', path: '/doctor/availability', options: { role: 'doctor' }, ready: heading(/Week of/i) },
+  { name: 'doctor-availability', path: '/doctor/availability', options: { role: 'doctor' }, ready: heading(/Weekly plan/i) },
   { name: 'doctor-appointments', path: '/doctor/appointments', options: { role: 'doctor' }, ready: heading(/^Appointments$/i), act: async (page) => {
     await expect(page.getByText('Demo Patient Karim')).toBeVisible()
   } },

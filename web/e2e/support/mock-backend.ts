@@ -4,21 +4,23 @@ import type {
   AdminDoctor,
   Appointment,
   AuditLog,
-  AvailabilitySlot,
   BillingPlan,
   BillingPricing,
+  ChamberSchedule,
+  Closure,
   ChatMessage,
   DoctorCredential,
   DoctorProfile,
   MedicalRecord,
   Payment,
   PaymentInfo,
+  SerialDay,
   Specialty,
   UserProfile,
   UserRole,
   VerificationEvent,
 } from '../../src/types'
-import { appointmentFor, buildSlots, CRISIS_REPLY, DISCLAIMER, DOCTORS, EMERGENCY_REPLY, SPECIALTIES, USERS } from './fixtures'
+import { appointmentFor, buildDays, CRISIS_REPLY, DISCLAIMER, DOCTORS, EMERGENCY_REPLY, SPECIALTIES, USERS } from './fixtures'
 
 const API = 'http://api.test'
 const AUTH = 'http://supabase.test/auth/v1'
@@ -59,7 +61,12 @@ export class MockBackend {
   user: UserProfile
   specialties: Specialty[] = structuredClone(SPECIALTIES)
   doctors: DoctorProfile[] = structuredClone(DOCTORS)
-  slots: AvailabilitySlot[]
+  /** Each bookable doctor's coming chamber days */
+  days: Record<string, SerialDay[]> = {}
+  schedule: ChamberSchedule = {
+    days: [6, 0, 1].map((weekday) => ({ weekday, start_time: '16:00', max_serials: 30, minutes_per_patient: 10 })),
+  }
+  closures: Closure[] = []
   appointments: Appointment[] = []
   messages: ChatMessage[] = []
   credentials: DoctorCredential[] = []
@@ -140,6 +147,20 @@ export class MockBackend {
     }
   }
 
+  /** Hands out the next serial on a day, as the real booking function does. */
+  take(doctorProfile: DoctorProfile, day: SerialDay, patient: UserProfile, status: Appointment['status']): Appointment {
+    const created: Appointment = {
+      ...appointmentFor(doctorProfile, day, patient),
+      status,
+      deposit_bdt: Math.ceil((doctorProfile.consultation_fee ?? 1000) / 10),
+      hold_expires_at: status === 'pending_payment' ? new Date(Date.now() + 30 * 60 * 1000).toISOString() : null,
+      payment: null,
+    }
+    day.next_serial += 1
+    day.serials_left -= 1
+    return created
+  }
+
   charges: AdminBillingCharge[] = []
   chips: { label: string }[] = []
   turn = 0
@@ -148,7 +169,10 @@ export class MockBackend {
   constructor(private page: Page, private options: Options) {
     this.user = structuredClone(USERS[options.role ?? 'patient'])
     if (options.consent === false) this.user.ai_consent_at = null
-    this.slots = options.empty ? [] : this.doctors.filter((item) => item.listing_source !== 'directory').flatMap((item) => buildSlots(item.id))
+    if (!options.empty) {
+      for (const item of this.doctors.filter((doctor) => doctor.listing_source !== 'directory')) this.days[item.id] = buildDays()
+      this.days.d0 = buildDays()
+    }
     if (options.empty) this.doctors = []
 
     this.mine = {
@@ -176,7 +200,7 @@ export class MockBackend {
       ? []
       : [
           { id: 'l1', actor_id: USERS.admin.id, action: 'APPROVE_DOCTOR', target_type: 'doctor_profiles', target_id: 'd1', metadata: { old_status: 'pending', new_status: 'approved' }, created_at: '2026-10-28T06:00:00Z' },
-          { id: 'l2', actor_id: USERS.patient.id, action: 'APPOINTMENT_BOOKED', target_type: 'appointment', target_id: 'a1', metadata: { slot_id: 's1', doctor_id: 'd1' }, created_at: '2026-10-27T06:00:00Z' },
+          { id: 'l2', actor_id: USERS.patient.id, action: 'APPOINTMENT_BOOKED', target_type: 'appointment', target_id: 'a1', metadata: { serial_no: 3, doctor_id: 'd1' }, created_at: '2026-10-27T06:00:00Z' },
         ]
     this.history = options.empty
       ? []
@@ -187,14 +211,10 @@ export class MockBackend {
         ]
 
     if (!options.empty && this.user.role === 'patient') {
-      this.appointments.push(appointmentFor(this.doctors[0], this.slots[1], this.user))
-      this.slots[1].is_booked = true
+      this.appointments.push(this.take(this.doctors[0], this.days[this.doctors[0].id][0], this.user, 'booked'))
     }
     if (!options.empty && this.user.role === 'doctor') {
-      const slot = this.slots[2]
-      this.slots.push({ ...slot, id: 'mine-1', doctor_id: 'd0' })
-      this.slots.push({ ...this.slots[3], id: 'mine-2', doctor_id: 'd0', is_booked: true })
-      this.appointments.push(appointmentFor(this.mine, this.slots[this.slots.length - 1], USERS.patient))
+      this.appointments.push(this.take(this.mine, this.days.d0[1], USERS.patient, 'booked'))
     }
     if (!options.empty && this.user.role !== 'admin') {
       this.records.push(
@@ -273,20 +293,24 @@ export class MockBackend {
     }
     if (path === '/doctors/me/verification-history') return reply(this.history)
     if (/^\/doctors\/credentials\/.+\/url$/.test(path)) return reply({ url: 'about:blank' })
-    if (path === '/doctors/me/slots') {
+    if (path === '/doctors/me/schedule') {
+      if (method === 'PUT') this.schedule = request.postDataJSON() as ChamberSchedule
+      return reply(this.schedule)
+    }
+    if (path === '/doctors/me/closures') {
       if (method === 'POST') {
-        const created = { id: `new-${Date.now()}`, doctor_id: 'd0', start_time: body.start_time, end_time: body.end_time, is_booked: false }
-        this.slots.push(created)
-        return reply(created, 201)
+        const closure = request.postDataJSON() as Closure
+        this.closures.push(closure)
+        for (const item of this.appointments) if (item.visit_date === closure.closed_on) item.status = 'cancelled'
       }
-      return reply(this.slots.filter((slot) => slot.doctor_id === 'd0'))
+      return reply(this.closures)
     }
-    if (path.startsWith('/doctors/me/slots/')) {
-      this.slots = this.slots.filter((slot) => slot.id !== path.split('/').pop())
-      return route.fulfill({ status: 204, headers: CORS })
+    if (path.startsWith('/doctors/me/closures/')) {
+      this.closures = this.closures.filter((item) => item.closed_on !== path.split('/').pop())
+      return reply(this.closures)
     }
-    const doctorSlots = /^\/doctors\/([^/]+)\/slots$/.exec(path)
-    if (doctorSlots) return reply(this.slots.filter((slot) => slot.doctor_id === doctorSlots[1] && !slot.is_booked))
+    const doctorDays = /^\/doctors\/([^/]+)\/days$/.exec(path)
+    if (doctorDays) return reply(this.days[doctorDays[1]] ?? [])
     const doctorDetail = /^\/doctors\/([^/]+)$/.exec(path)
     if (doctorDetail) {
       const found = this.doctors.find((item) => item.id === doctorDetail[1])
@@ -305,18 +329,12 @@ export class MockBackend {
 
     if (path === '/appointments/me') return reply(this.appointments)
     if (path === '/appointments') {
-      const slot = this.slots.find((item) => item.id === body.slot_id)
-      if (!slot || slot.is_booked) return reply({ detail: 'This slot has already been booked by another patient' }, 409)
-      slot.is_booked = true
-      const doctorProfile = this.doctors.find((item) => item.id === slot.doctor_id) ?? this.doctors[0]
-      const created: Appointment = {
-        ...appointmentFor(doctorProfile, slot, this.user),
-        // Booking holds the time until the deposit is paid and checked, as the real API does
-        status: 'pending_payment',
-        deposit_bdt: Math.ceil((doctorProfile.consultation_fee ?? 1000) / 10),
-        hold_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-        payment: null,
-      }
+      const day = this.days[body.doctor_id]?.find((item) => item.visit_date === body.visit_date)
+      if (!day) return reply({ detail: 'The doctor does not sit on that day.' }, 400)
+      if (day.serials_left === 0) return reply({ detail: 'All serials for that day are taken. Choose another day.' }, 409)
+      const doctorProfile = this.doctors.find((item) => item.id === body.doctor_id) ?? this.doctors[0]
+      // Taking a serial holds it until the deposit is paid and checked, as the real API does
+      const created = this.take(doctorProfile, day, this.user, 'pending_payment')
       this.appointments.push(created)
       return reply(created, 201)
     }
@@ -328,10 +346,11 @@ export class MockBackend {
       found.hold_expires_at = null
       return reply(found)
     }
-    const appointmentAction = /^\/appointments\/([^/]+)\/(cancel|complete)$/.exec(path)
+    const appointmentAction = /^\/appointments\/([^/]+)\/(cancel|complete|no-show)$/.exec(path)
     if (appointmentAction) {
       const found = this.appointments.find((item) => item.id === appointmentAction[1])
-      if (found) found.status = appointmentAction[2] === 'cancel' ? 'cancelled' : 'completed'
+      const outcome = { cancel: 'cancelled', complete: 'completed', 'no-show': 'no_show' } as const
+      if (found) found.status = outcome[appointmentAction[2] as keyof typeof outcome]
       return reply(found)
     }
 
@@ -524,7 +543,7 @@ export class MockBackend {
       ...item,
       match_score: 88 - index * 6,
       available_slots_count: 8,
-      soonest_slot: this.slots.find((slot) => slot.doctor_id === item.id && !slot.is_booked)?.start_time,
+      soonest_slot: this.days[item.id]?.find((day) => day.serials_left > 0)?.session_start,
       match_explanation: `Specializes in Neurology in Dhaka. Has ${item.years_experience} years of clinical experience.`,
     }))
     return {

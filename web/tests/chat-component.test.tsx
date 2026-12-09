@@ -97,7 +97,7 @@ describe('chat messages', () => {
     const item = within(screen.getByTestId('recommendation'))
     expect(item.getByText('Dr. Sarah Khan')).toBeInTheDocument()
     expect(item.getByText(/Specializes in Neurology/)).toBeInTheDocument()
-    expect(item.getByText(/Soonest:.*৳1,500/)).toBeInTheDocument()
+    expect(item.getByText(/Next chamber .*৳1,500/)).toBeInTheDocument()
     expect(item.getByRole('link', { name: 'View and book' })).toHaveAttribute('href', '/doctors/d1')
   })
 })

@@ -148,7 +148,7 @@ void main() {
       final server = FakeServer()
         ..on('POST /appointments', (_) => http.Response(jsonEncode({'detail': 'That time was just taken.'}), 409));
       expect(
-        () => server.api.book('slot'),
+        () => server.api.book('d1', '2030-01-05'),
         throwsA(isA<ApiError>().having((e) => e.message, 'message', 'That time was just taken.')),
       );
     });
@@ -168,12 +168,27 @@ void main() {
       expect(await FakeServer().api.myDoctorProfile(), isNull);
     });
 
-    test('new slots are sent in UTC', () async {
-      final server = FakeServer()..on('POST /doctors/me/slots', (_) => {});
-      final start = DateTime(2030, 1, 2, 17);
-      await server.api.addSlot(start, start.add(const Duration(minutes: 30)));
+    test('a weekly plan is sent with Dhaka times as the doctor set them', () async {
+      final server = FakeServer()..on('PUT /doctors/me/schedule', (request) => jsonDecode(request.body));
+      final saved = await server.api.saveSchedule([ChamberDay(weekday: 6, opens: const ClockTime(16, 30), maxSerials: 25)]);
       final body = jsonDecode(server.requests.single.body) as Json;
-      expect(body['start_time'], endsWith('Z'));
+      expect(body['days'], [
+        {'weekday': 6, 'start_time': '16:30', 'max_serials': 25, 'minutes_per_patient': 10},
+      ]);
+      expect(saved.single.opens.label, '4:30 PM');
+    });
+
+    test('a serial day works out the turn from the patients ahead', () {
+      final day = SerialDay.fromJson({
+        'visit_date': '2030-01-05',
+        'session_start': '2030-01-05T10:00:00Z',
+        'max_serials': 30,
+        'serials_left': 27,
+        'minutes_per_patient': 10,
+        'next_serial': 4,
+      });
+      expect(day.turn.difference(day.opens), const Duration(minutes: 30));
+      expect(day.isFull, isFalse);
     });
   });
 
@@ -185,30 +200,52 @@ void main() {
       Api.instance = server.api;
     });
 
-    testWidgets('a patient picks a time and books it', (tester) async {
+    testWidgets('a patient picks a day and takes the next serial', (tester) async {
+      tall(tester);
       server
         ..on('GET /doctors/d1', (_) => doctorJson())
-        ..on('GET /doctors/d1/slots', (_) => [
-              {'id': 'slot1', 'start_time': soon, 'end_time': later, 'is_booked': false},
+        ..on('GET /doctors/d1/days', (_) => [
+              {
+                'visit_date': '2030-01-05',
+                'session_start': soon,
+                'max_serials': 30,
+                'serials_left': 29,
+                'minutes_per_patient': 10,
+                'next_serial': 2,
+              },
+              {
+                'visit_date': '2030-01-06',
+                'session_start': later,
+                'max_serials': 30,
+                'serials_left': 0,
+                'minutes_per_patient': 10,
+                'next_serial': 31,
+              },
             ])
-        ..on('POST /appointments', (_) => {'id': 'a1', 'status': 'pending_payment', 'deposit_bdt': 80})
+        ..on('POST /appointments', (_) => {'id': 'a1', 'status': 'pending_payment', 'deposit_bdt': 80, 'serial_no': 2})
         ..on('GET /billing/payment-info', (_) => {'pay_to_number': '019xxxxxxxx', 'deposit_percent': 10, 'patient_refund_percent': 50, 'refund_hours': 24});
       await tester.pumpWidget(app(const DoctorDetailScreen(doctorId: 'd1')));
       await tester.pumpAndSettle();
 
       expect(find.text('Dr. Ayesha Rahman'), findsOneWidget);
-      expect(find.text('Choose a time'), findsWidgets);
-      await tester.tap(find.byType(ChoiceChip));
+      expect(find.text('Choose a day'), findsWidgets);
+      expect(find.text('Full'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('day-2030-01-06')));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Book '));
+      expect(find.text('Serial 31'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('day-2030-01-05')));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Book'));
+      expect(find.text('Serial 2'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Get serial 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Get serial'));
       await tester.pumpAndSettle();
 
       final booking = server.requests.singleWhere((r) => r.method == 'POST');
-      expect(jsonDecode(booking.body), {'slot_id': 'slot1'});
+      expect(jsonDecode(booking.body), {'doctor_id': 'd1', 'visit_date': '2030-01-05'});
 
-      // Booking holds the time and moves straight on to paying the deposit
+      // Taking a serial holds it and moves straight on to paying the deposit
       expect(find.text('Pay your deposit'), findsOneWidget);
       expect(find.text('019xxxxxxxx'), findsOneWidget);
       expect(find.text('৳80'), findsOneWidget);
@@ -221,8 +258,8 @@ void main() {
 
       expect(find.text('Not yet verified'), findsOneWidget);
       expect(find.text('Contact the hospital to book'), findsOneWidget);
-      expect(find.text('Choose a time'), findsNothing);
-      expect(server.requests.any((r) => r.url.path.endsWith('/slots')), isFalse);
+      expect(find.text('Choose a day'), findsNothing);
+      expect(server.requests.any((r) => r.url.path.endsWith('/days')), isFalse);
     });
 
     testWidgets('the doctor list labels directory doctors', (tester) async {
@@ -257,6 +294,50 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(queries, [null, 'Rahman']);
+    });
+
+    testWidgets('a patient sees which serial the doctor is on', (tester) async {
+      server.on('GET /appointments/me', (_) => [
+            {
+              'id': 'a1',
+              'status': 'booked',
+              'serial_no': 5,
+              'now_serving': 3,
+              'visit_date': '2030-01-05',
+              'session_start': soon,
+              'start_time': soon,
+              'doctor': {'full_name': 'Dr. A', 'specialties': []},
+            },
+          ]);
+      await tester.pumpWidget(app(const AppointmentsScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Serial 5'), findsOneWidget);
+      expect(find.text('Now serving serial 3. 2 ahead of you.'), findsOneWidget);
+    });
+
+    testWidgets('once the chamber opens the doctor marks who came', (tester) async {
+      final opened = DateTime.now().subtract(const Duration(hours: 1)).toUtc().toIso8601String();
+      server
+        ..on('GET /appointments/me', (_) => [
+              {
+                'id': 'a1',
+                'patient_id': 'p1',
+                'status': 'booked',
+                'serial_no': 1,
+                'session_start': opened,
+                'start_time': opened,
+                'patient': {'full_name': 'Rima'},
+              },
+            ])
+        ..on('POST /appointments/a1/no-show', (_) => {});
+      await tester.pumpWidget(app(const AppointmentsScreen(forDoctor: true)));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(FilledButton, 'Seen'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Cancel'), findsNothing);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Didn’t come'));
+      await tester.pumpAndSettle();
+      expect(server.requests.any((r) => r.method == 'POST' && r.url.path == '/appointments/a1/no-show'), isTrue);
     });
 
     testWidgets('a patient cancels an upcoming appointment', (tester) async {

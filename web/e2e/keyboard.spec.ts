@@ -49,16 +49,16 @@ test('send a chat message with the keyboard', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Since today' })).toBeVisible()
 })
 
-test('book a slot with the keyboard', async ({ page }) => {
+test('take a serial with the keyboard', async ({ page }) => {
   await setup(page)
   await page.goto('/doctors/d1')
-  const times = page.getByRole('radiogroup', { name: 'Choose a time' }).getByRole('radio')
-  await expect(times.first()).toBeVisible()
+  const days = page.getByRole('radiogroup', { name: 'Choose a day' }).getByRole('radio')
+  await expect(days.first()).toBeVisible()
 
-  await tabTo(page, /^(?!.*Skip)[\d:]+\s?(am|pm)$/i)
+  await tabTo(page, /serials? left$/i)
   await page.keyboard.press('Space')
-  await expect(page).toHaveURL(/slot=/)
-  await tabTo(page, /Book This Slot/i)
+  await expect(page).toHaveURL(/day=/)
+  await tabTo(page, /^Get serial$/i)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()
   await tabTo(page, /Confirm Booking/i, 6)

@@ -112,6 +112,8 @@ class Settings(BaseSettings):
 
     # Upcoming appointments one patient can hold, so one account cannot take every slot
     MAX_ACTIVE_BOOKINGS: int = Field(default=5, ge=1)
+    # How many days ahead a patient can take a serial
+    SERIAL_DAYS_AHEAD: int = Field(default=14, ge=1, le=60)
 
     # Credential uploads, and the largest request of any kind
     MAX_UPLOAD_BYTES: int = Field(default=10 * 1024 * 1024, ge=1)

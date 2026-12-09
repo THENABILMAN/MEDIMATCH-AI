@@ -1,24 +1,40 @@
+"""Chamber schedules, serial numbers and the appointments made with them.
+
+Chambers in Bangladesh give serials, not times: a doctor sits on set weekdays from a set hour and
+patients take the next number. Taking a serial, cancelling and marking a visit run in locked
+database functions, so two patients can never get the same number.
+"""
+
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from postgrest import APIError, SyncPostgrestClient
 
 from app.core.config import settings
-from app.core.supabase import get_supabase_admin_client, get_supabase_client
+from app.core.supabase import get_supabase_admin_client
 from app.models.enums import AppointmentStatus, UserRole, VerificationStatus
 from app.schemas.appointment import (
     AppointmentDoctorInfo,
     AppointmentPatientInfo,
     AppointmentResponse,
-    SlotResponse,
+    ChamberDay,
+    ChamberSchedule,
+    Closure,
+    ClosureCreate,
+    SerialDay,
 )
 from app.services.audit_service import log_audit_event
 from app.services.doctor_service import get_doctor_profile_by_user_id
 from app.services.payment_service import deposits_for, release_expired_holds
 
 logger = logging.getLogger(__name__)
+
+DHAKA = ZoneInfo("Asia/Dhaka")
+# Statuses that hold a serial for an upcoming visit
+ACTIVE = (AppointmentStatus.PENDING_PAYMENT.value, AppointmentStatus.BOOKED.value)
 
 
 def _get_client() -> Any:
@@ -31,192 +47,312 @@ def _get_client() -> Any:
     return client
 
 
-def create_availability_slot(
-    doctor_user_id: str,
-    start_time: datetime,
-    end_time: datetime,
-) -> SlotResponse:
-    """Creates a new availability slot for an approved doctor."""
-    doctor = get_doctor_profile_by_user_id(doctor_user_id)
-    if doctor.verification_status != VerificationStatus.APPROVED:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only approved doctors can manage availability slots",
-        )
+def dhaka_today() -> date:
+    return datetime.now(DHAKA).date()
 
+
+def weekday_of(day: date) -> int:
+    """0 is Sunday and 6 is Saturday, as Postgres and JavaScript count them."""
+    return (day.weekday() + 1) % 7
+
+
+def session_start(day: date, opens: time) -> datetime:
+    return datetime.combine(day, opens, tzinfo=DHAKA)
+
+
+def _time(value: Any) -> time:
+    return value if isinstance(value, time) else time.fromisoformat(str(value))
+
+
+# ------------------------------------------------------------------------------
+# The weekly plan and closed dates (doctor)
+# ------------------------------------------------------------------------------
+
+
+def _schedule_rows(client: Any, doctor_id: str) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = (
+        client.table("chamber_schedules")
+        .select("weekday, start_time, max_serials, minutes_per_patient")
+        .eq("doctor_id", doctor_id)
+        .order("weekday")
+        .execute()
+        .data
+        or []
+    )
+    return rows
+
+
+def _to_schedule(rows: list[dict[str, Any]]) -> ChamberSchedule:
+    return ChamberSchedule(
+        days=[
+            ChamberDay(
+                weekday=row["weekday"],
+                start_time=_time(row["start_time"]),
+                max_serials=row["max_serials"],
+                minutes_per_patient=row["minutes_per_patient"],
+            )
+            for row in rows
+        ]
+    )
+
+
+def get_my_schedule(doctor_user_id: str) -> ChamberSchedule:
+    doctor = get_doctor_profile_by_user_id(doctor_user_id)
+    return _to_schedule(_schedule_rows(_get_client(), str(doctor.id)))
+
+
+def _future_active_weekdays(client: Any, doctor_id: str) -> set[int]:
+    rows = (
+        client.table("appointments")
+        .select("visit_date")
+        .eq("doctor_id", doctor_id)
+        .in_("status", list(ACTIVE))
+        .gte("visit_date", dhaka_today().isoformat())
+        .execute()
+        .data
+        or []
+    )
+    return {weekday_of(date.fromisoformat(r["visit_date"])) for r in rows if r.get("visit_date")}
+
+
+def save_my_schedule(doctor_user_id: str, schedule: ChamberSchedule) -> ChamberSchedule:
+    """Replaces the weekly plan. A weekday with serials still to come cannot be dropped."""
+    doctor = get_doctor_profile_by_user_id(doctor_user_id)
+    doctor_id = str(doctor.id)
     client = _get_client()
 
-    # Check for slot overlaps in python first for user-friendly error
-    overlap_res = (
-        client.table("availability_slots")
-        .select("id")
-        .eq("doctor_id", doctor.id)
-        .lt("start_time", end_time.isoformat())
-        .gt("end_time", start_time.isoformat())
-        .execute()
-    )
-    if overlap_res.data:
+    kept = {day.weekday for day in schedule.days}
+    dropped_with_patients = _future_active_weekdays(client, doctor_id) - kept
+    if dropped_with_patients:
+        names = ", ".join(WEEKDAY_NAMES[d] for d in sorted(dropped_with_patients))
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This slot overlaps with an existing availability slot for your profile",
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Patients already have serials on {names}. Close those dates instead.",
         )
 
-    insert_data = {
-        "doctor_id": doctor.id,
-        "start_time": start_time.isoformat(),
-        "end_time": end_time.isoformat(),
-        "is_booked": False,
+    # Existing serials keep the time they were given; changes apply to serials taken afterwards
+    client.table("chamber_schedules").delete().eq("doctor_id", doctor_id).not_.in_(
+        "weekday", list(kept) or [-1]
+    ).execute()
+    if schedule.days:
+        client.table("chamber_schedules").upsert(
+            [
+                {
+                    "doctor_id": doctor_id,
+                    "weekday": day.weekday,
+                    "start_time": day.start_time.isoformat(timespec="minutes"),
+                    "max_serials": day.max_serials,
+                    "minutes_per_patient": day.minutes_per_patient,
+                }
+                for day in schedule.days
+            ],
+            on_conflict="doctor_id,weekday",
+        ).execute()
+
+    log_audit_event(
+        actor_id=doctor_user_id,
+        action="CHAMBER_SCHEDULE_UPDATED",
+        target_type="doctor_profiles",
+        target_id=doctor_id,
+        metadata={"weekdays": sorted(kept)},
+    )
+    return _to_schedule(_schedule_rows(client, doctor_id))
+
+
+WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+
+def list_my_closures(doctor_user_id: str) -> list[Closure]:
+    doctor = get_doctor_profile_by_user_id(doctor_user_id)
+    rows = (
+        _get_client()
+        .table("chamber_closures")
+        .select("closed_on, reason")
+        .eq("doctor_id", str(doctor.id))
+        .gte("closed_on", dhaka_today().isoformat())
+        .order("closed_on")
+        .execute()
+        .data
+        or []
+    )
+    return [Closure(closed_on=r["closed_on"], reason=r.get("reason")) for r in rows]
+
+
+def close_date(doctor_user_id: str, closure: ClosureCreate) -> list[Closure]:
+    """Closes one date. Everyone with a serial that day is cancelled and refunded in full."""
+    doctor = get_doctor_profile_by_user_id(doctor_user_id)
+    doctor_id = str(doctor.id)
+    client = _get_client()
+    if closure.closed_on < dhaka_today():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That date has passed")
+
+    affected = (
+        client.table("appointments")
+        .select("id")
+        .eq("doctor_id", doctor_id)
+        .eq("visit_date", closure.closed_on.isoformat())
+        .in_("status", list(ACTIVE))
+        .execute()
+        .data
+        or []
+    )
+    checking = (
+        client.table("payments")
+        .select("id")
+        .in_(
+            "appointment_id",
+            [a["id"] for a in affected] or ["00000000-0000-0000-0000-000000000000"],
+        )
+        .eq("status", "pending")
+        .execute()
+        .data
+    )
+    if checking:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A deposit for that day is still being checked. Try again once it is confirmed.",
+        )
+
+    client.table("chamber_closures").upsert(
+        {
+            "doctor_id": doctor_id,
+            "closed_on": closure.closed_on.isoformat(),
+            "reason": closure.reason,
+        }
+    ).execute()
+    for appointment in affected:
+        _call_atomic(
+            "cancel_appointment_atomic",
+            {
+                "p_appointment_id": appointment["id"],
+                "p_cancelled_by": "doctor",
+                "p_patient_refund_percent": settings.PATIENT_REFUND_PERCENT,
+                "p_refund_hours": settings.REFUND_HOURS,
+            },
+        )
+
+    log_audit_event(
+        actor_id=doctor_user_id,
+        action="CHAMBER_DATE_CLOSED",
+        target_type="doctor_profiles",
+        target_id=doctor_id,
+        metadata={"closed_on": closure.closed_on.isoformat(), "cancelled": len(affected)},
+    )
+    return list_my_closures(doctor_user_id)
+
+
+def reopen_date(doctor_user_id: str, closed_on: date) -> list[Closure]:
+    doctor = get_doctor_profile_by_user_id(doctor_user_id)
+    _get_client().table("chamber_closures").delete().eq("doctor_id", str(doctor.id)).eq(
+        "closed_on", closed_on.isoformat()
+    ).execute()
+    return list_my_closures(doctor_user_id)
+
+
+# ------------------------------------------------------------------------------
+# Days a patient can take a serial (public)
+# ------------------------------------------------------------------------------
+
+
+def serial_days(doctor_ids: list[str], days_ahead: int | None = None) -> dict[str, list[SerialDay]]:
+    """The coming days each doctor sits, with how many serials are left. Closed days are left out."""
+    if not doctor_ids:
+        return {}
+    client = _get_client()
+    release_expired_holds()
+    days_ahead = settings.SERIAL_DAYS_AHEAD if days_ahead is None else days_ahead
+    today = dhaka_today()
+    last = today + timedelta(days=days_ahead)
+    now = datetime.now(UTC)
+
+    schedules: dict[str, dict[int, dict[str, Any]]] = {}
+    for row in (
+        client.table("chamber_schedules")
+        .select("doctor_id, weekday, start_time, max_serials, minutes_per_patient")
+        .in_("doctor_id", doctor_ids)
+        .execute()
+        .data
+        or []
+    ):
+        schedules.setdefault(str(row["doctor_id"]), {})[row["weekday"]] = row
+    if not schedules:
+        return {}
+
+    closed = {
+        (str(r["doctor_id"]), r["closed_on"])
+        for r in client.table("chamber_closures")
+        .select("doctor_id, closed_on")
+        .in_("doctor_id", list(schedules))
+        .gte("closed_on", today.isoformat())
+        .lte("closed_on", last.isoformat())
+        .execute()
+        .data
+        or []
     }
 
-    try:
-        res = client.table("availability_slots").insert(insert_data).execute()
-        if not res.data:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to create availability slot",
+    taken: dict[tuple[str, str], int] = {}
+    highest: dict[tuple[str, str], int] = {}
+    for row in (
+        client.table("appointments")
+        .select("doctor_id, visit_date, serial_no, status")
+        .in_("doctor_id", list(schedules))
+        .gte("visit_date", today.isoformat())
+        .lte("visit_date", last.isoformat())
+        .execute()
+        .data
+        or []
+    ):
+        key = (str(row["doctor_id"]), row["visit_date"])
+        highest[key] = max(highest.get(key, 0), row.get("serial_no") or 0)
+        if row["status"] != AppointmentStatus.CANCELLED.value:
+            taken[key] = taken.get(key, 0) + 1
+
+    found: dict[str, list[SerialDay]] = {}
+    for doctor_id, weekdays in schedules.items():
+        for offset in range(days_ahead + 1):
+            day = today + timedelta(days=offset)
+            row = weekdays.get(weekday_of(day))
+            if not row or (doctor_id, day.isoformat()) in closed:
+                continue
+            opens = session_start(day, _time(row["start_time"]))
+            if opens <= now:
+                continue
+            key = (doctor_id, day.isoformat())
+            found.setdefault(doctor_id, []).append(
+                SerialDay(
+                    visit_date=day,
+                    session_start=opens,
+                    max_serials=row["max_serials"],
+                    serials_left=max(0, row["max_serials"] - taken.get(key, 0)),
+                    minutes_per_patient=row["minutes_per_patient"],
+                    next_serial=highest.get(key, 0) + 1,
+                )
             )
-        row = res.data[0]
-        return SlotResponse(
-            id=str(row["id"]),
-            doctor_id=str(row["doctor_id"]),
-            start_time=row["start_time"],
-            end_time=row["end_time"],
-            is_booked=bool(row["is_booked"]),
-            created_at=row.get("created_at"),
-        )
-    except Exception as e:
-        err_msg = str(e)
-        if "no_overlapping_slots" in err_msg or "conflicting key" in err_msg:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This slot overlaps with an existing availability slot",
-            ) from e
-        logger.error(f"Error creating slot: {type(e).__name__}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="The slot could not be created. Please try again.",
-        ) from e
+    return found
 
 
-def list_doctor_slots(
-    doctor_user_id: str,
-    include_booked: bool = True,
-) -> list[SlotResponse]:
-    """Retrieves all slots for the authenticated doctor."""
-    doctor = get_doctor_profile_by_user_id(doctor_user_id)
-    client = _get_client()
-
-    query = (
-        client.table("availability_slots")
-        .select("*")
-        .eq("doctor_id", doctor.id)
-        .order("start_time", desc=False)
-    )
-
-    if not include_booked:
-        now_utc = datetime.now(UTC).isoformat()
-        query = query.eq("is_booked", False).gt("start_time", now_utc)
-
-    res = query.execute()
-    slots = []
-    for row in res.data or []:
-        slots.append(
-            SlotResponse(
-                id=str(row["id"]),
-                doctor_id=str(row["doctor_id"]),
-                start_time=row["start_time"],
-                end_time=row["end_time"],
-                is_booked=bool(row["is_booked"]),
-                created_at=row.get("created_at"),
-            )
-        )
-    return slots
-
-
-def list_public_doctor_slots(doctor_id: str) -> list[SlotResponse]:
-    """Retrieves upcoming available (unbooked) slots for an approved doctor."""
-    client = get_supabase_client()
-    if not client:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Database service unavailable",
-        )
-
-    # Check doctor approval
-    doc_res = (
-        client.table("doctor_profiles")
-        .select("id, verification_status")
+def public_serial_days(doctor_id: str) -> list[SerialDay]:
+    """The days patients can take a serial with an approved, bookable doctor."""
+    rows = (
+        _get_client()
+        .table("doctor_profiles")
+        .select("id, verification_status, listing_source")
         .eq("id", doctor_id)
         .execute()
+        .data
     )
-    if (
-        not doc_res.data
-        or doc_res.data[0]["verification_status"] != VerificationStatus.APPROVED.value
-    ):
+    if not rows or rows[0]["verification_status"] != VerificationStatus.APPROVED.value:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Doctor not found or not approved",
+            status_code=status.HTTP_404_NOT_FOUND, detail="Doctor not found or not approved"
         )
-
-    release_expired_holds()
-    now_utc = datetime.now(UTC).isoformat()
-    res = (
-        client.table("availability_slots")
-        .select("*")
-        .eq("doctor_id", doctor_id)
-        .eq("is_booked", False)
-        .gt("start_time", now_utc)
-        .order("start_time", desc=False)
-        .execute()
-    )
-
-    slots = []
-    for row in res.data or []:
-        slots.append(
-            SlotResponse(
-                id=str(row["id"]),
-                doctor_id=str(row["doctor_id"]),
-                start_time=row["start_time"],
-                end_time=row["end_time"],
-                is_booked=bool(row["is_booked"]),
-                created_at=row.get("created_at"),
-            )
-        )
-    return slots
+    if rows[0].get("listing_source") == "directory":
+        return []
+    return serial_days([doctor_id]).get(doctor_id, [])
 
 
-def delete_availability_slot(doctor_user_id: str, slot_id: str) -> None:
-    """Deletes an unbooked availability slot belonging to the doctor."""
-    doctor = get_doctor_profile_by_user_id(doctor_user_id)
-    client = _get_client()
-
-    slot_res = client.table("availability_slots").select("*").eq("id", slot_id).execute()
-    if not slot_res.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Availability slot not found",
-        )
-
-    slot = slot_res.data[0]
-    if str(slot["doctor_id"]) != str(doctor.id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You do not have permission to delete this availability slot",
-        )
-
-    # The is_booked condition makes this safe against a booking that lands at the same moment
-    deleted = (
-        client.table("availability_slots")
-        .delete()
-        .eq("id", slot_id)
-        .eq("is_booked", False)
-        .execute()
-    )
-    if not deleted.data:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot delete an availability slot that is currently booked. Cancel the appointment first.",
-        )
+# ------------------------------------------------------------------------------
+# Booking, cancelling and marking visits
+# ------------------------------------------------------------------------------
 
 
 def _call_atomic(function: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -224,11 +360,11 @@ def _call_atomic(function: str, params: dict[str, Any]) -> dict[str, Any]:
     try:
         result = _get_client().rpc(function, params).execute().data
     except APIError as e:
-        # The unique index is the second guard behind the row lock
+        # The unique serial index is the second guard behind the sitting lock
         if e.code == "23505":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="This slot has already been booked by another patient",
+                detail="That serial was just taken. Please try again.",
             ) from e
         raise
 
@@ -244,16 +380,18 @@ def _call_atomic(function: str, params: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def book_slot_atomic(patient_user_id: str, slot_id: str) -> AppointmentResponse:
-    """Atomically books an appointment slot for a patient using the database RPC."""
+def book_serial(patient_user_id: str, doctor_id: str, visit_date: date) -> AppointmentResponse:
+    """Takes the next serial on a doctor's day. It is held while the deposit is paid."""
     result = _call_atomic(
-        "book_appointment_atomic",
+        "book_serial_atomic",
         {
-            "p_slot_id": str(slot_id),
+            "p_doctor_id": str(doctor_id),
+            "p_visit_date": visit_date.isoformat(),
             "p_patient_id": str(patient_user_id),
             "p_max_active": settings.MAX_ACTIVE_BOOKINGS,
             "p_deposit_percent": settings.DEPOSIT_PERCENT,
             "p_hold_minutes": settings.PAYMENT_HOLD_MINUTES,
+            "p_max_days_ahead": settings.SERIAL_DAYS_AHEAD,
         },
     )
     appointment_id = result["appointment_id"]
@@ -264,16 +402,41 @@ def book_slot_atomic(patient_user_id: str, slot_id: str) -> AppointmentResponse:
         target_type="appointment",
         target_id=str(appointment_id),
         metadata={
-            "slot_id": str(slot_id),
-            "doctor_id": str(result.get("doctor_id")),
+            "doctor_id": str(doctor_id),
+            "visit_date": visit_date.isoformat(),
+            "serial_no": result.get("serial_no"),
         },
     )
-
     return get_appointment_by_id(appointment_id)
 
 
+def _now_serving(client: Any, keys: set[tuple[str, str]]) -> dict[tuple[str, str], int]:
+    """For today's chambers that have opened: the lowest confirmed serial not seen yet."""
+    today = dhaka_today().isoformat()
+    todays = {doctor for doctor, day in keys if day == today}
+    if not todays:
+        return {}
+    serving: dict[tuple[str, str], int] = {}
+    now = datetime.now(UTC).isoformat()
+    for row in (
+        client.table("appointments")
+        .select("doctor_id, serial_no, session_start")
+        .in_("doctor_id", list(todays))
+        .eq("visit_date", today)
+        .eq("status", AppointmentStatus.BOOKED.value)
+        .execute()
+        .data
+        or []
+    ):
+        if not row.get("serial_no") or (row.get("session_start") or "") > now:
+            continue
+        key = (str(row["doctor_id"]), today)
+        serving[key] = min(serving.get(key, row["serial_no"]), row["serial_no"])
+    return serving
+
+
 def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[AppointmentResponse]:
-    """Helper to join doctor details, patient details, and slot times to appointments."""
+    """Adds doctor and patient details, the deposit, and today's serial being seen."""
     if not raw_appointments:
         return []
 
@@ -282,7 +445,6 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
     doc_ids = list({str(a["doctor_id"]) for a in raw_appointments if a.get("doctor_id")})
     patient_ids = list({str(a["patient_id"]) for a in raw_appointments if a.get("patient_id")})
 
-    # Bulk fetch doctors with profiles and specialties
     doctors_map: dict[str, AppointmentDoctorInfo] = {}
     if doc_ids:
         docs_res = (
@@ -313,7 +475,6 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
                 specialties=specs,
             )
 
-    # Bulk fetch patients
     patients_map: dict[str, AppointmentPatientInfo] = {}
     if patient_ids:
         patients_res = (
@@ -329,21 +490,26 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
             )
 
     payments = deposits_for([str(a["id"]) for a in raw_appointments])
+    serving = _now_serving(
+        client,
+        {(str(a["doctor_id"]), a["visit_date"]) for a in raw_appointments if a.get("visit_date")},
+    )
 
     results: list[AppointmentResponse] = []
     for row in raw_appointments:
         a_id = str(row["id"])
         d_id = str(row["doctor_id"])
         p_id = str(row["patient_id"])
-        s_id = str(row["slot_id"]) if row.get("slot_id") else None
-
         results.append(
             AppointmentResponse(
                 id=a_id,
                 patient_id=p_id,
                 doctor_id=d_id,
-                slot_id=s_id,
                 status=AppointmentStatus(row["status"]),
+                visit_date=row.get("visit_date"),
+                serial_no=row.get("serial_no"),
+                session_start=row.get("session_start"),
+                now_serving=serving.get((d_id, row.get("visit_date") or "")),
                 created_at=row["created_at"],
                 updated_at=row.get("updated_at"),
                 start_time=row.get("scheduled_start"),
@@ -361,7 +527,7 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
 
 
 def get_appointment_by_id(appointment_id: str) -> AppointmentResponse:
-    """Fetch single appointment with hydrated doctor, patient, and slot details."""
+    """Fetch single appointment with doctor, patient and serial details."""
     client = _get_client()
     res = client.table("appointments").select("*").eq("id", appointment_id).execute()
     if not res.data:
@@ -369,8 +535,7 @@ def get_appointment_by_id(appointment_id: str) -> AppointmentResponse:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Appointment not found",
         )
-    hydrated = _hydrate_appointments(res.data)
-    return hydrated[0]
+    return _hydrate_appointments(res.data)[0]
 
 
 def get_user_appointments(
@@ -380,24 +545,55 @@ def get_user_appointments(
     db: SyncPostgrestClient,
     limit: int = 100,
     offset: int = 0,
+    visit_date: date | None = None,
 ) -> list[AppointmentResponse]:
     """Retrieves appointments as the caller. Names are added only to rows RLS let through."""
     release_expired_holds()
-    query = db.table("appointments").select("*").order("created_at", desc=True)
+    query = db.table("appointments").select("*")
 
     if role == UserRole.PATIENT:
-        query = query.eq("patient_id", user_id)
+        query = query.eq("patient_id", user_id).order("created_at", desc=True)
     elif role == UserRole.DOCTOR:
         doctor = get_doctor_profile_by_user_id(user_id)
-        query = query.eq("doctor_id", doctor.id)
-    # Admins see every appointment, and RLS lets only them do so
+        # A doctor works through a day in serial order
+        query = (
+            query.eq("doctor_id", doctor.id)
+            .order("visit_date", desc=False)
+            .order("serial_no", desc=False)
+        )
+    else:
+        # Admins see every appointment, and RLS lets only them do so
+        query = query.order("created_at", desc=True)
 
     if status_filter:
         query = query.eq("status", status_filter.value)
+    if visit_date:
+        query = query.eq("visit_date", visit_date.isoformat())
 
     res = query.range(offset, offset + limit - 1).execute()
     rows: list[dict[str, Any]] = res.data or []  # type: ignore[assignment]
     return _hydrate_appointments(rows)
+
+
+def _own_appointment(user_id: str, role: UserRole, appointment_id: str) -> dict[str, Any]:
+    """The appointment, if the caller is its patient, its doctor or an admin."""
+    res = _get_client().table("appointments").select("*").eq("id", appointment_id).execute()
+    if not res.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found")
+    app: dict[str, Any] = res.data[0]
+    if role == UserRole.PATIENT and str(app["patient_id"]) != str(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to change this appointment",
+        )
+    if role == UserRole.DOCTOR:
+        doctor = get_doctor_profile_by_user_id(user_id)
+        if str(app["doctor_id"]) != str(doctor.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to change this appointment",
+            )
+    return app
 
 
 def cancel_appointment(
@@ -406,33 +602,8 @@ def cancel_appointment(
     appointment_id: str,
     reason: str | None = None,
 ) -> AppointmentResponse:
-    """Cancels an appointment, frees the associated slot, and logs an audit event."""
-    client = _get_client()
-
-    res = client.table("appointments").select("*").eq("id", appointment_id).execute()
-    if not res.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Appointment not found",
-        )
-
-    app = res.data[0]
-
-    # Enforce authorization: only involved patient, doctor, or admin
-    if role == UserRole.PATIENT:
-        if str(app["patient_id"]) != str(user_id):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You do not have permission to cancel this appointment",
-            )
-    elif role == UserRole.DOCTOR:
-        doctor = get_doctor_profile_by_user_id(user_id)
-        if str(app["doctor_id"]) != str(doctor.id):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You do not have permission to cancel this appointment",
-            )
-
+    """Cancels a serial before the chamber opens. A paid deposit is refunded by the rules."""
+    app = _own_appointment(user_id, role, appointment_id)
     outcome = _call_atomic(
         "cancel_appointment_atomic",
         {
@@ -442,9 +613,7 @@ def cancel_appointment(
             "p_refund_hours": settings.REFUND_HOURS,
         },
     )
-    slot_id = app.get("slot_id")
 
-    # 3. Log immutable audit log
     log_audit_event(
         actor_id=user_id,
         action="APPOINTMENT_CANCELLED",
@@ -453,46 +622,37 @@ def cancel_appointment(
         metadata={
             "reason": reason,
             "cancelled_by_role": role.value,
-            "slot_id": str(slot_id) if slot_id else None,
+            "serial_no": app.get("serial_no"),
             "doctor_id": str(app.get("doctor_id")),
             "patient_id": str(app.get("patient_id")),
             "refund_bdt": outcome.get("refund_bdt", 0),
         },
     )
+    return get_appointment_by_id(appointment_id)
 
+
+def _mark(
+    doctor_user_id: str, appointment_id: str, function: str, action: str
+) -> AppointmentResponse:
+    app = _own_appointment(doctor_user_id, UserRole.DOCTOR, appointment_id)
+    _call_atomic(function, {"p_appointment_id": appointment_id})
+    log_audit_event(
+        actor_id=doctor_user_id,
+        action=action,
+        target_type="appointment",
+        target_id=str(appointment_id),
+        metadata={"doctor_id": str(app["doctor_id"]), "patient_id": str(app.get("patient_id"))},
+    )
     return get_appointment_by_id(appointment_id)
 
 
 def complete_appointment(doctor_user_id: str, appointment_id: str) -> AppointmentResponse:
-    """Marks an appointment as completed (doctor only)."""
-    doctor = get_doctor_profile_by_user_id(doctor_user_id)
-    client = _get_client()
-
-    res = client.table("appointments").select("*").eq("id", appointment_id).execute()
-    if not res.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Appointment not found",
-        )
-
-    app = res.data[0]
-    if str(app["doctor_id"]) != str(doctor.id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the assigned doctor can mark this appointment as completed",
-        )
-
-    _call_atomic("complete_appointment_atomic", {"p_appointment_id": appointment_id})
-
-    log_audit_event(
-        actor_id=doctor_user_id,
-        action="APPOINTMENT_COMPLETED",
-        target_type="appointment",
-        target_id=str(appointment_id),
-        metadata={
-            "doctor_id": str(doctor.id),
-            "patient_id": str(app.get("patient_id")),
-        },
+    """The doctor saw this serial. Allowed once the chamber has opened that day."""
+    return _mark(
+        doctor_user_id, appointment_id, "complete_appointment_atomic", "APPOINTMENT_COMPLETED"
     )
 
-    return get_appointment_by_id(appointment_id)
+
+def mark_no_show(doctor_user_id: str, appointment_id: str) -> AppointmentResponse:
+    """The patient did not come. The deposit is kept, because it held the serial."""
+    return _mark(doctor_user_id, appointment_id, "mark_no_show_atomic", "APPOINTMENT_NO_SHOW")

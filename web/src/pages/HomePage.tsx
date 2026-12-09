@@ -10,7 +10,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
-import { useDoctorSearch, useDoctorsSlots } from '../api/hooks'
+import { useDoctorSearch, useDoctorsDays } from '../api/hooks'
 import { feeText, isDirectoryListing } from '../components/domain/doctor-facts'
 import { ProductStage } from '../components/domain/product-stage'
 import { Reveal, TaglineReveal, useScrollProgress } from '../components/domain/reveal'
@@ -22,7 +22,7 @@ import { cn } from '../lib/cn'
 import { EMERGENCY_NUMBER } from '../lib/constants'
 import { saveDraft } from '../lib/draft'
 import { formatDateTime, formatNumber } from '../lib/format'
-import { nextOpenSlot } from '../lib/slots'
+import { nextOpenDay } from '../lib/serials'
 import type { DoctorProfile } from '../types'
 
 const BENEFITS: { key: string; icon: Icon }[] = [
@@ -280,7 +280,7 @@ function DoctorIndex() {
   const shown = doctors
     .filter((doctor) => specialty === ALL || doctor.specialties.some((item) => item.name === specialty))
     .slice(0, INDEX_SIZE)
-  const slots = useDoctorsSlots(shown.map((doctor) => doctor.id))
+  const slots = useDoctorsDays(shown.map((doctor) => doctor.id))
 
   const counts = [
     [data?.total ?? 0, 'home.countDoctors'],
@@ -330,7 +330,7 @@ function DoctorIndex() {
           {data && doctors.length === 0 && <p className="py-6">{t('home.indexEmpty')}</p>}
           <ul data-ui className="[&>li:last-child]:border-b-0">
             {shown.map((doctor, index) => (
-              <IndexRow key={doctor.id} doctor={doctor} soonest={nextOpenSlot(slots[index]?.data)?.start_time} />
+              <IndexRow key={doctor.id} doctor={doctor} soonest={nextOpenDay(slots[index]?.data)?.session_start} />
             ))}
           </ul>
         </div>

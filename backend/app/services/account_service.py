@@ -74,17 +74,14 @@ def delete_chat_history(user_id: str) -> dict[str, Any]:
 def _has_upcoming_appointment(client: Any, user_id: str) -> bool:
     res = (
         client.table("appointments")
-        .select("id, availability_slots(start_time)")
+        .select("id")
         .eq("patient_id", user_id)
-        .eq("status", AppointmentStatus.BOOKED.value)
+        .in_("status", [AppointmentStatus.BOOKED.value, AppointmentStatus.PENDING_PAYMENT.value])
+        .gt("scheduled_start", datetime.now(UTC).isoformat())
+        .limit(1)
         .execute()
     )
-    now = datetime.now(UTC).isoformat()
-    for row in res.data or []:
-        start_time = (row.get("availability_slots") or {}).get("start_time")
-        if start_time and start_time > now:
-            return True
-    return False
+    return bool(res.data)
 
 
 def anonymize_patient_account(user_id: str, role: UserRole) -> dict[str, Any]:

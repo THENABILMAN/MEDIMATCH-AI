@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,33 +9,33 @@ import '../api/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// One doctor, with their open times. Pops with true after a booking.
+/// One doctor, with the coming days to take a serial. Pops with true after a booking.
 class DoctorDetailScreen extends StatelessWidget {
   const DoctorDetailScreen({super.key, required this.doctorId});
 
   final String doctorId;
 
-  Future<(Doctor, List<Slot>)> _load() async {
+  Future<(Doctor, List<SerialDay>)> _load() async {
     final doctor = await Api.instance.doctor(doctorId);
-    final slots = doctor.isDirectory ? <Slot>[] : await Api.instance.doctorSlots(doctorId);
-    return (doctor, slots);
+    final days = doctor.isDirectory ? <SerialDay>[] : await Api.instance.doctorDays(doctorId);
+    return (doctor, days);
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Doctor')),
-        body: Loader<(Doctor, List<Slot>)>(
+        body: Loader<(Doctor, List<SerialDay>)>(
           load: _load,
-          builder: (context, data, reload) => _Details(doctor: data.$1, slots: data.$2, reload: reload),
+          builder: (context, data, reload) => _Details(doctor: data.$1, days: data.$2, reload: reload),
         ),
       );
 }
 
 class _Details extends StatefulWidget {
-  const _Details({required this.doctor, required this.slots, required this.reload});
+  const _Details({required this.doctor, required this.days, required this.reload});
 
   final Doctor doctor;
-  final List<Slot> slots;
+  final List<SerialDay> days;
   final Future<void> Function() reload;
 
   @override
@@ -42,23 +43,23 @@ class _Details extends StatefulWidget {
 }
 
 class _DetailsState extends State<_Details> {
-  Slot? _chosen;
+  SerialDay? _chosen;
   bool _booking = false;
 
   Future<void> _book() async {
-    final slot = _chosen!;
+    final day = _chosen!;
     final ok = await confirm(
       context,
-      title: 'Book this time?',
-      body: '${widget.doctor.fullName}\n${formatDateTime(slot.start)}',
-      action: 'Book',
+      title: 'Take this serial?',
+      body: '${widget.doctor.fullName}\n${formatDay(day.opens)}. The chamber opens at ${formatTime(day.opens)}.',
+      action: 'Get serial',
     );
     if (!ok || !mounted) return;
     setState(() => _booking = true);
     try {
-      final appointment = await Api.instance.book(slot.id);
+      final appointment = await Api.instance.book(widget.doctor.id, day.visitDate);
       if (!mounted) return;
-      showMessage(context, 'Your time is held. Pay the deposit to confirm it.');
+      showMessage(context, 'Serial ${appointment.serialNo ?? day.nextSerial} is held. Pay the deposit to confirm it.');
       await Navigator.push<bool>(
         context,
         MaterialPageRoute(builder: (_) => PayDepositScreen(appointment: appointment)),
@@ -108,7 +109,10 @@ class _DetailsState extends State<_Details> {
             const SectionTitle('About'),
             Text(doctor.bio!, style: const TextStyle(height: 1.4)),
           ],
-          if (doctor.isDirectory) _DirectoryNote(doctor: doctor) else _SlotPicker(slots: widget.slots, chosen: _chosen, onChoose: (slot) => setState(() => _chosen = slot)),
+          if (doctor.isDirectory)
+            _DirectoryNote(doctor: doctor)
+          else
+            _DayPicker(days: widget.days, chosen: _chosen, onChoose: (day) => setState(() => _chosen = day)),
         ]),
       ),
       if (!doctor.isDirectory)
@@ -120,7 +124,7 @@ class _DetailsState extends State<_Details> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: _chosen == null || _booking ? null : _book,
-                child: Text(_chosen == null ? 'Choose a time' : 'Book ${formatDateTime(_chosen!.start)}'),
+                child: Text(_chosen == null ? 'Choose a day' : 'Get serial ${_chosen!.nextSerial}'),
               ),
             ),
           ),
@@ -160,46 +164,103 @@ class _DirectoryNote extends StatelessWidget {
       );
 }
 
-class _SlotPicker extends StatelessWidget {
-  const _SlotPicker({required this.slots, required this.chosen, required this.onChoose});
+class _DayPicker extends StatelessWidget {
+  const _DayPicker({required this.days, required this.chosen, required this.onChoose});
 
-  final List<Slot> slots;
-  final Slot? chosen;
-  final ValueChanged<Slot> onChoose;
+  final List<SerialDay> days;
+  final SerialDay? chosen;
+  final ValueChanged<SerialDay> onChoose;
 
   @override
   Widget build(BuildContext context) {
-    final open = slots.where((slot) => !slot.isBooked && slot.start.isAfter(DateTime.now())).toList()
-      ..sort((a, b) => a.start.compareTo(b.start));
-    if (open.isEmpty) {
+    if (days.isEmpty) {
       return const Padding(
         padding: EdgeInsets.only(top: 24),
-        child: EmptyView(icon: Icons.event_busy, title: 'No open times right now', body: 'Check back soon.'),
+        child: EmptyView(
+          icon: Icons.event_busy,
+          title: 'No serials to take right now',
+          body: 'This doctor has no chamber days with serials left in the next two weeks.',
+        ),
       );
     }
-    final byDay = <String, List<Slot>>{};
-    for (final slot in open) {
-      byDay.putIfAbsent(formatDay(slot.start), () => []).add(slot);
-    }
+    final day = chosen;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SectionTitle('Choose a time'),
-      for (final day in byDay.entries) ...[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
-          child: Text(day.key, style: const TextStyle(color: Palette.muted, fontWeight: FontWeight.w600)),
+      const SectionTitle('Choose a day'),
+      SizedBox(
+        height: 84,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: days.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, index) {
+            final item = days[index];
+            final selected = item.visitDate == day?.visitDate;
+            final colour = selected ? Colors.white : Palette.ink;
+            return Semantics(
+              button: true,
+              selected: selected,
+              label: '${formatDay(item.opens)}, ${item.isFull ? 'full' : '${item.serialsLeft} serials left'}',
+              child: InkWell(
+                key: Key('day-${item.visitDate}'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: item.isFull ? null : () => onChoose(item),
+                child: Container(
+                  width: 68,
+                  decoration: BoxDecoration(
+                    color: selected ? Palette.primary : Palette.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: selected ? Palette.primary : Palette.border),
+                  ),
+                  child: Opacity(
+                    opacity: item.isFull ? 0.45 : 1,
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Text(DateFormat('EEE').format(item.opens), style: TextStyle(color: colour, fontSize: 12)),
+                      Text(DateFormat('d').format(item.opens),
+                          style: TextStyle(color: colour, fontSize: 20, fontWeight: FontWeight.w800)),
+                      Text(item.isFull ? 'Full' : '${item.serialsLeft} left', style: TextStyle(color: colour, fontSize: 12)),
+                    ]),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final slot in day.value)
-            ChoiceChip(
-              label: Text(formatTime(slot.start)),
-              selected: slot.id == chosen?.id,
-              selectedColor: Palette.primary,
-              labelStyle: TextStyle(color: slot.id == chosen?.id ? Colors.white : Palette.ink, fontWeight: FontWeight.w600),
-              showCheckmark: false,
-              onSelected: (_) => onChoose(slot),
-            ),
-        ]),
+      ),
+      if (day != null) ...[
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: Palette.primaryTint, borderRadius: BorderRadius.circular(12)),
+          child: Column(children: [
+            _Line('Chamber opens', formatTime(day.opens)),
+            _Line('Your serial', 'Serial ${day.nextSerial}', strong: true),
+            _Line('Your turn', 'About ${formatTime(day.turn)}'),
+            _Line('Serials left', '${day.serialsLeft} of ${day.maxSerials}'),
+          ]),
+        ),
       ],
+      const SizedBox(height: 8),
+      const Text(
+        'The doctor sees patients in serial order. Your turn time is an estimate, so come a little early.',
+        style: TextStyle(color: Palette.muted),
+      ),
     ]);
   }
+}
+
+class _Line extends StatelessWidget {
+  const _Line(this.label, this.value, {this.strong = false});
+
+  final String label;
+  final String value;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          Expanded(child: Text(label, style: const TextStyle(color: Palette.muted))),
+          Text(value, style: TextStyle(fontWeight: strong ? FontWeight.w800 : FontWeight.w600, fontSize: strong ? 18 : 14)),
+        ]),
+      );
 }

@@ -138,15 +138,16 @@ class Api {
 
   Future<Doctor> doctor(String id) async => Doctor.fromJson(await _send('GET', '/doctors/$id') as Json);
 
-  Future<List<Slot>> doctorSlots(String id) async => (await _send('GET', '/doctors/$id/slots') as List)
-      .map((item) => Slot.fromJson(item as Json))
+  /// The coming days patients can take a serial with this doctor.
+  Future<List<SerialDay>> doctorDays(String id) async => (await _send('GET', '/doctors/$id/days') as List)
+      .map((item) => SerialDay.fromJson(item as Json))
       .toList();
 
   // Appointments
 
-  /// Holds the time. It is confirmed once the deposit is paid and checked.
-  Future<Appointment> book(String slotId) async =>
-      Appointment.fromJson(await _send('POST', '/appointments', body: {'slot_id': slotId}) as Json);
+  /// Takes the next serial on a chamber day. It is confirmed once the deposit is paid and checked.
+  Future<Appointment> book(String doctorId, String visitDate) async => Appointment.fromJson(
+      await _send('POST', '/appointments', body: {'doctor_id': doctorId, 'visit_date': visitDate}) as Json);
 
   Future<PaymentInfo> paymentInfo() async =>
       PaymentInfo.fromJson(await _send('GET', '/billing/payment-info') as Json);
@@ -172,6 +173,9 @@ class Api {
 
   Future<void> completeAppointment(String id) => _send('POST', '/appointments/$id/complete');
 
+  /// The patient did not come. The deposit is kept.
+  Future<void> markNoShow(String id) => _send('POST', '/appointments/$id/no-show');
+
   // A doctor's own practice
 
   /// Null until the doctor has filled in a profile.
@@ -187,16 +191,26 @@ class Api {
   Future<Doctor> saveDoctorProfile(Json profile, {required bool exists}) async =>
       Doctor.fromJson(await _send(exists ? 'PUT' : 'POST', '/doctors/me/profile', body: profile) as Json);
 
-  Future<List<Slot>> mySlots() async => (await _send('GET', '/doctors/me/slots') as List)
-      .map((item) => Slot.fromJson(item as Json))
+  Future<List<ChamberDay>> mySchedule() async =>
+      ((await _send('GET', '/doctors/me/schedule') as Json)['days'] as List)
+          .map((item) => ChamberDay.fromJson(item as Json))
+          .toList();
+
+  Future<List<ChamberDay>> saveSchedule(List<ChamberDay> days) async =>
+      ((await _send('PUT', '/doctors/me/schedule', body: {'days': days.map((d) => d.toJson()).toList()}) as Json)['days']
+              as List)
+          .map((item) => ChamberDay.fromJson(item as Json))
+          .toList();
+
+  Future<List<Closure>> myClosures() async => (await _send('GET', '/doctors/me/closures') as List)
+      .map((item) => Closure.fromJson(item as Json))
       .toList();
 
-  Future<void> addSlot(DateTime start, DateTime end) => _send('POST', '/doctors/me/slots', body: {
-        'start_time': start.toUtc().toIso8601String(),
-        'end_time': end.toUtc().toIso8601String(),
-      });
+  /// Closing a date cancels everyone's serials that day, with their whole deposit refunded.
+  Future<void> closeDate(String day, {String? reason}) =>
+      _send('POST', '/doctors/me/closures', body: {'closed_on': day, if (reason != null && reason.isNotEmpty) 'reason': reason});
 
-  Future<void> deleteSlot(String id) => _send('DELETE', '/doctors/me/slots/$id');
+  Future<void> reopenDate(String day) => _send('DELETE', '/doctors/me/closures/$day');
 
   // Records between a doctor and a patient
 

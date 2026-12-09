@@ -1,412 +1,420 @@
-import concurrent.futures
-from datetime import UTC, datetime, timedelta
+"""Chamber plans and serial numbers, against local Supabase.
 
+Each test that books uses its own doctor, so serial numbers start at 1 and nothing leaks between
+tests or runs.
+"""
+
+import concurrent.futures
+import uuid
+from collections.abc import Iterator
+from datetime import datetime
+
+import psycopg2
 import pytest
-from conftest import confirm_appointment, create_mock_jwt
+from conftest import (
+    STACK,
+    confirm_appointment,
+    create_mock_jwt,
+    dhaka_day,
+    ensure_user,
+    open_chamber_now,
+    take_serial,
+)
 from fastapi import status
 from fastapi.testclient import TestClient
 
-from app.core.supabase import get_supabase_admin_client
 from app.main import app
 from app.models.enums import AppointmentStatus, UserRole
 
-DEMO_DOCTOR_USER_ID = "a0000000-0000-0000-0000-000000000003"
-DEMO_DOCTOR_PROFILE_ID = "d0000000-0000-0000-0000-000000000000"
-DEMO_PATIENT_USER_ID = "a0000000-0000-0000-0000-000000000002"
+EVERY_DAY = [{"weekday": d, "start_time": "16:00", "max_serials": 30} for d in range(7)]
 
 
-@pytest.fixture
-def doctor_headers() -> dict:
-    token = create_mock_jwt(
-        DEMO_DOCTOR_USER_ID,
-        "doctor@medimatch.test",
-        UserRole.DOCTOR,
-        "Dr. Tanvir Hasan",
-    )
-    return {"Authorization": f"Bearer {token}"}
-
-
-@pytest.fixture
-def patient_headers() -> dict:
-    token = create_mock_jwt(
-        DEMO_PATIENT_USER_ID,
-        "patient@medimatch.test",
-        UserRole.PATIENT,
-        "Demo Patient",
-    )
-    return {"Authorization": f"Bearer {token}"}
-
-
-@pytest.fixture(autouse=True)
-def cleanup_test_slots():
-    admin_client = get_supabase_admin_client()
-    now_utc = datetime.now(UTC)
-    if admin_client:
-        admin_client.table("availability_slots").delete().eq(
-            "doctor_id", DEMO_DOCTOR_PROFILE_ID
-        ).gte("start_time", (now_utc + timedelta(days=15)).isoformat()).execute()
-    yield
-    if admin_client:
-        admin_client.table("availability_slots").delete().eq(
-            "doctor_id", DEMO_DOCTOR_PROFILE_ID
-        ).gte("start_time", (now_utc + timedelta(days=15)).isoformat()).execute()
-
-
-def remove_appointments(admin_client, slot_id: str) -> None:
-    """Payments keep their appointment, so they go first."""
-    rows = (
-        admin_client.table("appointments").select("id").eq("slot_id", slot_id).execute().data or []
-    )
-    ids = [row["id"] for row in rows]
-    if ids:
-        admin_client.table("payments").delete().in_("appointment_id", ids).execute()
-    admin_client.table("appointments").delete().eq("slot_id", slot_id).execute()
-
-
-def test_doctor_create_list_and_delete_slot(client: TestClient, doctor_headers: dict):
-    """Doctor can create an availability slot, list it, and delete it."""
-    now_utc = datetime.now(UTC)
-    start_time = now_utc + timedelta(days=20, hours=9)
-    end_time = start_time + timedelta(minutes=30)
-
-    # 1. Create slot
-    payload = {
-        "start_time": start_time.isoformat(),
-        "end_time": end_time.isoformat(),
-    }
-    create_res = client.post("/doctors/me/slots", headers=doctor_headers, json=payload)
-    assert create_res.status_code == status.HTTP_201_CREATED
-    slot_data = create_res.json()
-    slot_id = slot_data["id"]
-    assert slot_data["doctor_id"] == DEMO_DOCTOR_PROFILE_ID
-    assert slot_data["is_booked"] is False
-
-    # 2. List slots
-    list_res = client.get("/doctors/me/slots", headers=doctor_headers)
-    assert list_res.status_code == status.HTTP_200_OK
-    slots = list_res.json()
-    assert any(s["id"] == slot_id for s in slots)
-
-    # 3. Delete slot
-    del_res = client.delete(f"/doctors/me/slots/{slot_id}", headers=doctor_headers)
-    assert del_res.status_code == status.HTTP_204_NO_CONTENT
-
-    # Verify deleted
-    list_res_after = client.get("/doctors/me/slots", headers=doctor_headers)
-    assert not any(s["id"] == slot_id for s in list_res_after.json())
-
-
-def test_slot_validation_rules(client: TestClient, doctor_headers: dict):
-    """Slots in the past, duration < 15 min, or end <= start must be rejected."""
-    now_utc = datetime.now(UTC)
-
-    # In the past
-    past_payload = {
-        "start_time": (now_utc - timedelta(days=1)).isoformat(),
-        "end_time": (now_utc - timedelta(days=1, minutes=-30)).isoformat(),
-    }
-    res_past = client.post("/doctors/me/slots", headers=doctor_headers, json=past_payload)
-    assert res_past.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
-
-    # Duration < 15 min
-    short_payload = {
-        "start_time": (now_utc + timedelta(days=2)).isoformat(),
-        "end_time": (now_utc + timedelta(days=2, minutes=10)).isoformat(),
-    }
-    res_short = client.post("/doctors/me/slots", headers=doctor_headers, json=short_payload)
-    assert res_short.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
-
-    # End before start
-    inv_payload = {
-        "start_time": (now_utc + timedelta(days=2, minutes=30)).isoformat(),
-        "end_time": (now_utc + timedelta(days=2)).isoformat(),
-    }
-    res_inv = client.post("/doctors/me/slots", headers=doctor_headers, json=inv_payload)
-    assert res_inv.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
-
-
-def test_overlapping_slots_prevented(client: TestClient, doctor_headers: dict):
-    """Doctor cannot create overlapping availability slots."""
-    now_utc = datetime.now(UTC)
-    base_start = now_utc + timedelta(days=22, hours=10)
-    base_end = base_start + timedelta(minutes=45)
-
-    # 1. Create first slot
-    payload1 = {
-        "start_time": base_start.isoformat(),
-        "end_time": base_end.isoformat(),
-    }
-    res1 = client.post("/doctors/me/slots", headers=doctor_headers, json=payload1)
-    assert res1.status_code == status.HTTP_201_CREATED
-    slot1_id = res1.json()["id"]
-
+def sql(query: str, params: tuple = ()) -> list[tuple] | None:
+    conn = psycopg2.connect(STACK["DB_URL"])
     try:
-        # 2. Try creating overlapping slot (e.g. starting 15 min into slot 1)
-        overlap_payload = {
-            "start_time": (base_start + timedelta(minutes=15)).isoformat(),
-            "end_time": (base_end + timedelta(minutes=15)).isoformat(),
-        }
-        res2 = client.post("/doctors/me/slots", headers=doctor_headers, json=overlap_payload)
-        assert res2.status_code == status.HTTP_400_BAD_REQUEST
-        assert "overlap" in res2.json()["detail"].lower()
+        with conn, conn.cursor() as cur:
+            cur.execute(query, params)
+            return cur.fetchall() if cur.description else None
     finally:
-        client.delete(f"/doctors/me/slots/{slot1_id}", headers=doctor_headers)
+        conn.close()
 
 
-def test_patient_cannot_create_doctor_slot(client: TestClient, patient_headers: dict):
-    """Patients cannot access doctor slot management endpoints."""
-    now_utc = datetime.now(UTC)
-    payload = {
-        "start_time": (now_utc + timedelta(days=5)).isoformat(),
-        "end_time": (now_utc + timedelta(days=5, minutes=30)).isoformat(),
+def person(role: UserRole, name: str) -> dict:
+    user_id = str(uuid.uuid4())
+    ensure_user(user_id, role, name)
+    token = create_mock_jwt(user_id, f"{user_id}@tests.invalid", role, name)
+    return {"id": user_id, "headers": {"Authorization": f"Bearer {token}"}}
+
+
+@pytest.fixture
+def chamber(client: TestClient) -> Iterator[dict]:
+    """An approved doctor with an account, a fee and a chamber every day from 4:00 PM."""
+    doctor = person(UserRole.DOCTOR, "Dr. Serial Test")
+    doctor_id = str(uuid.uuid4())
+    sql(
+        """
+        INSERT INTO public.doctor_profiles (id, user_id, verification_status, city, consultation_fee)
+        VALUES (%s, %s, 'approved', 'Dhaka', 1000)
+        """,
+        (doctor_id, doctor["id"]),
+    )
+    res = client.put("/doctors/me/schedule", headers=doctor["headers"], json={"days": EVERY_DAY})
+    assert res.status_code == 200, res.text
+    yield {**doctor, "doctor_id": doctor_id}
+    ids = [
+        r[0] for r in sql("SELECT id FROM public.appointments WHERE doctor_id = %s", (doctor_id,))
+    ]
+    if ids:
+        sql("DELETE FROM public.payments WHERE appointment_id = ANY(%s::uuid[])", (ids,))
+        sql("DELETE FROM public.appointments WHERE id = ANY(%s::uuid[])", (ids,))
+    sql("DELETE FROM public.doctor_profiles WHERE id = %s", (doctor_id,))
+
+
+def patient() -> dict:
+    return person(UserRole.PATIENT, "Serial Patient")
+
+
+# ------------------------------------------------------------------------------
+# The weekly plan
+# ------------------------------------------------------------------------------
+
+
+def test_a_doctor_sets_and_reads_a_weekly_plan(client: TestClient, chamber: dict):
+    plan = {
+        "days": [
+            {"weekday": 6, "start_time": "16:00", "max_serials": 25, "minutes_per_patient": 12},
+            {"weekday": 1, "start_time": "17:30", "max_serials": 40},
+        ]
     }
-    res = client.post("/doctors/me/slots", headers=patient_headers, json=payload)
+    res = client.put("/doctors/me/schedule", headers=chamber["headers"], json=plan)
+    assert res.status_code == 200, res.text
+    days = client.get("/doctors/me/schedule", headers=chamber["headers"]).json()["days"]
+    assert [(d["weekday"], d["start_time"][:5], d["max_serials"]) for d in days] == [
+        (1, "17:30", 40),
+        (6, "16:00", 25),
+    ]
+    assert days[1]["minutes_per_patient"] == 12
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        {"days": [{"weekday": 7, "start_time": "16:00"}]},
+        {"days": [{"weekday": 1, "start_time": "16:00", "max_serials": 0}]},
+        {"days": [{"weekday": 1, "start_time": "16:00"}, {"weekday": 1, "start_time": "18:00"}]},
+    ],
+)
+def test_a_bad_plan_is_refused(client: TestClient, chamber: dict, plan: dict):
+    res = client.put("/doctors/me/schedule", headers=chamber["headers"], json=plan)
+    assert res.status_code == 422
+
+
+def test_patients_cannot_set_a_plan(client: TestClient):
+    res = client.put("/doctors/me/schedule", headers=patient()["headers"], json={"days": EVERY_DAY})
     assert res.status_code == status.HTTP_403_FORBIDDEN
 
 
-def test_public_doctor_slots_listing(client: TestClient):
-    """Public can view upcoming unbooked slots of an approved doctor, but not unapproved."""
-    # Seeded approved doctor
-    res = client.get(f"/doctors/{DEMO_DOCTOR_PROFILE_ID}/slots")
-    assert res.status_code == status.HTTP_200_OK
-    slots = res.json()
-    assert isinstance(slots, list)
-    assert all(s["is_booked"] is False for s in slots)
-
-    # Unapproved doctor
-    unapproved_id = "d2000000-0000-0000-0000-000000000007"  # Dr. Mehedi (pending)
-    res_unapp = client.get(f"/doctors/{unapproved_id}/slots")
-    assert res_unapp.status_code == status.HTTP_404_NOT_FOUND
+def test_a_weekday_with_serials_to_come_cannot_be_dropped(client: TestClient, chamber: dict):
+    visit = take_serial(client, patient()["headers"], chamber["doctor_id"], dhaka_day(3))
+    weekday = sql("SELECT extract(dow FROM %s::date)::int", (visit["visit_date"],))[0][0]
+    others = [d for d in EVERY_DAY if d["weekday"] != weekday]
+    res = client.put("/doctors/me/schedule", headers=chamber["headers"], json={"days": others})
+    assert res.status_code == 409
+    assert "Close those dates" in res.json()["detail"]
 
 
-def test_atomic_booking_lifecycle_and_cancellation(
-    client: TestClient,
-    doctor_headers: dict,
-    patient_headers: dict,
-):
-    """Test full booking lifecycle: book -> duplicate reject -> cancel -> slot freed."""
-    now_utc = datetime.now(UTC)
-    start_time = now_utc + timedelta(days=25, hours=14)
-    end_time = start_time + timedelta(minutes=30)
+def test_the_public_sees_the_coming_days_with_serials_left(client: TestClient, chamber: dict):
+    take_serial(client, patient()["headers"], chamber["doctor_id"], dhaka_day(2))
+    days = client.get(f"/doctors/{chamber['doctor_id']}/days").json()
+    assert len(days) >= 14
+    day = next(d for d in days if d["visit_date"] == dhaka_day(2))
+    assert day["max_serials"] == 30 and day["serials_left"] == 29 and day["next_serial"] == 2
+    # 4:00 PM in Dhaka is 10:00 in UTC, whichever offset it is written with
+    opens = datetime.fromisoformat(day["session_start"].replace("Z", "+00:00"))
+    assert opens == datetime.fromisoformat(f"{dhaka_day(2)}T10:00:00+00:00")
 
-    # 1. Doctor creates slot
-    slot_res = client.post(
-        "/doctors/me/slots",
-        headers=doctor_headers,
-        json={"start_time": start_time.isoformat(), "end_time": end_time.isoformat()},
+
+def test_an_unapproved_doctor_has_no_public_days(client: TestClient):
+    res = client.get("/doctors/d2000000-0000-0000-0000-000000000007/days")
+    assert res.status_code == status.HTTP_404_NOT_FOUND
+
+
+# ------------------------------------------------------------------------------
+# Taking serials
+# ------------------------------------------------------------------------------
+
+
+def test_serials_count_up_from_one_with_an_estimated_turn(client: TestClient, chamber: dict):
+    day = dhaka_day(2)
+    first = take_serial(client, patient()["headers"], chamber["doctor_id"], day)
+    second = take_serial(client, patient()["headers"], chamber["doctor_id"], day)
+    assert (first["serial_no"], second["serial_no"]) == (1, 2)
+    assert first["status"] == AppointmentStatus.PENDING_PAYMENT.value
+    assert first["visit_date"] == day
+    assert first["session_start"].startswith(f"{day}T10:00:00")
+    # Ten minutes a patient: serial 2 is expected at 4:10 PM
+    assert second["start_time"].startswith(f"{day}T10:10:00")
+
+
+def test_a_cancelled_serial_is_never_given_again(client: TestClient, chamber: dict):
+    day = dhaka_day(2)
+    first = patient()
+    held = take_serial(client, first["headers"], chamber["doctor_id"], day)
+    client.post(f"/appointments/{held['id']}/cancel", headers=first["headers"], json={})
+    later = take_serial(client, patient()["headers"], chamber["doctor_id"], day)
+    assert later["serial_no"] == 2
+
+
+def test_one_serial_a_patient_a_day(client: TestClient, chamber: dict):
+    who = patient()
+    take_serial(client, who["headers"], chamber["doctor_id"], dhaka_day(2))
+    again = client.post(
+        "/appointments",
+        headers=who["headers"],
+        json={"doctor_id": chamber["doctor_id"], "visit_date": dhaka_day(2)},
     )
-    assert slot_res.status_code == status.HTTP_201_CREATED
-    slot_id = slot_res.json()["id"]
+    assert again.status_code == 409
 
+
+def test_a_full_day_takes_no_more_serials(client: TestClient, chamber: dict):
+    plan = {"days": [{**d, "max_serials": 2} for d in EVERY_DAY]}
+    client.put("/doctors/me/schedule", headers=chamber["headers"], json=plan)
+    day = dhaka_day(2)
+    take_serial(client, patient()["headers"], chamber["doctor_id"], day)
+    take_serial(client, patient()["headers"], chamber["doctor_id"], day)
+    full = client.post(
+        "/appointments",
+        headers=patient()["headers"],
+        json={"doctor_id": chamber["doctor_id"], "visit_date": day},
+    )
+    assert full.status_code == 409
+    days = client.get(f"/doctors/{chamber['doctor_id']}/days").json()
+    assert next(d for d in days if d["visit_date"] == day)["serials_left"] == 0
+
+
+@pytest.mark.parametrize("days_ahead", [-1, 15])
+def test_serials_only_for_the_coming_two_weeks(client: TestClient, chamber: dict, days_ahead: int):
+    res = client.post(
+        "/appointments",
+        headers=patient()["headers"],
+        json={"doctor_id": chamber["doctor_id"], "visit_date": dhaka_day(days_ahead)},
+    )
+    assert res.status_code == 400
+
+
+def test_a_day_the_doctor_does_not_sit_is_refused(client: TestClient, chamber: dict):
+    weekday = sql("SELECT extract(dow FROM %s::date)::int", (dhaka_day(3),))[0][0]
+    plan = {"days": [d for d in EVERY_DAY if d["weekday"] != weekday]}
+    client.put("/doctors/me/schedule", headers=chamber["headers"], json=plan)
+    res = client.post(
+        "/appointments",
+        headers=patient()["headers"],
+        json={"doctor_id": chamber["doctor_id"], "visit_date": dhaka_day(3)},
+    )
+    assert res.status_code == 400
+    assert "does not sit" in res.json()["detail"]
+
+
+def test_a_directory_doctor_cannot_be_booked(client: TestClient):
+    listing = sql(
+        """
+        INSERT INTO public.doctor_profiles (listing_source, listed_name, verification_status, city)
+        VALUES ('directory', 'Dr. Listed Only', 'approved', 'Dhaka') RETURNING id
+        """
+    )[0][0]
     try:
-        # 2. Patient books slot
-        book_res = client.post(
+        res = client.post(
             "/appointments",
-            headers=patient_headers,
-            json={"slot_id": slot_id},
+            headers=patient()["headers"],
+            json={"doctor_id": str(listing), "visit_date": dhaka_day(2)},
         )
-        assert book_res.status_code == status.HTTP_201_CREATED
-        app_data = book_res.json()
-        appointment_id = app_data["id"]
-        assert app_data["slot_id"] == slot_id
-        assert app_data["status"] == AppointmentStatus.PENDING_PAYMENT.value
-        assert "Dr. Tanvir Hasan" in app_data["doctor"]["full_name"]
-        confirm_appointment(client, appointment_id, patient_headers)
-
-        # 3. Doctor cannot delete a booked slot
-        del_res = client.delete(f"/doctors/me/slots/{slot_id}", headers=doctor_headers)
-        assert del_res.status_code == status.HTTP_400_BAD_REQUEST
-
-        # 4. Immediate second booking attempt fails with 409 Conflict
-        book_again_res = client.post(
-            "/appointments",
-            headers=patient_headers,
-            json={"slot_id": slot_id},
-        )
-        assert book_again_res.status_code == status.HTTP_409_CONFLICT
-
-        # 5. Patient checks their appointments
-        my_apps = client.get("/appointments/me", headers=patient_headers)
-        assert my_apps.status_code == status.HTTP_200_OK
-        assert any(a["id"] == appointment_id for a in my_apps.json())
-
-        # 6. Patient cancels appointment
-        cancel_res = client.post(
-            f"/appointments/{appointment_id}/cancel",
-            headers=patient_headers,
-            json={"reason": "Schedule conflict"},
-        )
-        assert cancel_res.status_code == status.HTTP_200_OK
-        assert cancel_res.json()["status"] == AppointmentStatus.CANCELLED.value
-
-        # 7. Slot is now freed (is_booked is false)
-        slots_after = client.get("/doctors/me/slots", headers=doctor_headers).json()
-        target_slot = next(s for s in slots_after if s["id"] == slot_id)
-        assert target_slot["is_booked"] is False
-
+        assert res.status_code == 400
     finally:
-        admin_client = get_supabase_admin_client()
-        if admin_client:
-            remove_appointments(admin_client, slot_id)
-            admin_client.table("availability_slots").delete().eq("id", slot_id).execute()
+        sql("DELETE FROM public.doctor_profiles WHERE id = %s", (listing,))
 
 
-def test_doctor_complete_appointment(
-    client: TestClient, doctor_headers: dict, patient_headers: dict
-):
-    """Doctor can complete an appointment; patient cannot."""
-    now_utc = datetime.now(UTC)
-    start_time = now_utc + timedelta(days=26, hours=11)
-    end_time = start_time + timedelta(minutes=30)
+def test_twenty_patients_at_once_get_twenty_different_serials(client: TestClient, chamber: dict):
+    day = dhaka_day(4)
+    patients = [patient() for _ in range(20)]
 
-    # Doctor creates slot
-    slot_res = client.post(
-        "/doctors/me/slots",
-        headers=doctor_headers,
-        json={"start_time": start_time.isoformat(), "end_time": end_time.isoformat()},
+    def book(who: dict):
+        with TestClient(app) as local:
+            return local.post(
+                "/appointments",
+                headers=who["headers"],
+                json={"doctor_id": chamber["doctor_id"], "visit_date": day},
+            )
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as pool:
+        responses = list(pool.map(book, patients))
+
+    codes = [r.status_code for r in responses]
+    assert codes.count(201) == 20, codes
+    assert sorted(r.json()["serial_no"] for r in responses) == list(range(1, 21))
+
+
+def test_one_patient_asking_twenty_times_at_once_gets_one_serial(client: TestClient, chamber: dict):
+    who = patient()
+    day = dhaka_day(5)
+
+    def book(_):
+        with TestClient(app) as local:
+            return local.post(
+                "/appointments",
+                headers=who["headers"],
+                json={"doctor_id": chamber["doctor_id"], "visit_date": day},
+            ).status_code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as pool:
+        codes = list(pool.map(book, range(20)))
+    assert codes.count(201) == 1 and codes.count(409) == 19, codes
+
+
+# ------------------------------------------------------------------------------
+# Closing a date
+# ------------------------------------------------------------------------------
+
+
+def test_closing_a_date_cancels_its_serials_and_hides_it(client: TestClient, chamber: dict):
+    day = dhaka_day(3)
+    who = patient()
+    visit = take_serial(client, who["headers"], chamber["doctor_id"], day)
+    confirm_appointment(client, visit["id"], who["headers"])
+
+    res = client.post(
+        "/doctors/me/closures", headers=chamber["headers"], json={"closed_on": day, "reason": "Eid"}
     )
-    assert slot_res.status_code == status.HTTP_201_CREATED
-    slot_id = slot_res.json()["id"]
+    assert res.status_code == 200, res.text
+    assert [c["closed_on"] for c in res.json()] == [day]
 
-    try:
-        # Patient books
-        book_res = client.post("/appointments", headers=patient_headers, json={"slot_id": slot_id})
-        assert book_res.status_code == status.HTTP_201_CREATED
-        app_id = book_res.json()["id"]
-        confirm_appointment(client, app_id, patient_headers)
+    after = client.get("/appointments/me", headers=who["headers"]).json()
+    cancelled = next(a for a in after if a["id"] == visit["id"])
+    assert cancelled["status"] == "cancelled" and cancelled["cancelled_by"] == "doctor"
+    # The doctor cancelled, so the whole deposit comes back
+    assert cancelled["payment"]["refund_bdt"] == cancelled["payment"]["amount_bdt"]
 
-        # Patient attempts to complete -> 403 Forbidden
-        p_comp = client.post(f"/appointments/{app_id}/complete", headers=patient_headers)
-        assert p_comp.status_code == status.HTTP_403_FORBIDDEN
-
-        # Doctor completes -> 200 OK
-        # An appointment can only be completed once it has started
-        past = datetime.now(UTC) - timedelta(hours=1)
-        get_supabase_admin_client().table("appointments").update(
-            {"scheduled_start": past.isoformat()}
-        ).eq("id", app_id).execute()
-
-        d_comp = client.post(f"/appointments/{app_id}/complete", headers=doctor_headers)
-        assert d_comp.status_code == status.HTTP_200_OK
-        assert d_comp.json()["status"] == AppointmentStatus.COMPLETED.value
-
-        # Cannot cancel completed appointment
-        cancel_res = client.post(f"/appointments/{app_id}/cancel", headers=doctor_headers)
-        assert cancel_res.status_code == status.HTTP_400_BAD_REQUEST
-
-    finally:
-        admin_client = get_supabase_admin_client()
-        if admin_client:
-            remove_appointments(admin_client, slot_id)
-            admin_client.table("availability_slots").delete().eq("id", slot_id).execute()
-
-
-def test_unauthorized_user_cannot_cancel_appointment(
-    client: TestClient, doctor_headers: dict, patient_headers: dict
-):
-    """A user who is neither the patient nor the doctor cannot cancel the appointment."""
-    now_utc = datetime.now(UTC)
-    start_time = now_utc + timedelta(days=27, hours=10)
-    end_time = start_time + timedelta(minutes=30)
-
-    slot_res = client.post(
-        "/doctors/me/slots",
-        headers=doctor_headers,
-        json={"start_time": start_time.isoformat(), "end_time": end_time.isoformat()},
+    days = [d["visit_date"] for d in client.get(f"/doctors/{chamber['doctor_id']}/days").json()]
+    assert day not in days
+    refused = client.post(
+        "/appointments",
+        headers=patient()["headers"],
+        json={"doctor_id": chamber["doctor_id"], "visit_date": day},
     )
-    assert slot_res.status_code == status.HTTP_201_CREATED
-    slot_id = slot_res.json()["id"]
+    assert refused.status_code == 409
 
-    try:
-        book_res = client.post("/appointments", headers=patient_headers, json={"slot_id": slot_id})
-        app_id = book_res.json()["id"]
-
-        # Random user token
-        other_token = create_mock_jwt(
-            "99999999-0000-0000-0000-000000000099",
-            "intruder@medimatch.test",
-            UserRole.PATIENT,
-            "Intruder Patient",
-        )
-        intruder_headers = {"Authorization": f"Bearer {other_token}"}
-
-        cancel_res = client.post(f"/appointments/{app_id}/cancel", headers=intruder_headers)
-        assert cancel_res.status_code == status.HTTP_403_FORBIDDEN
-
-        # Clean cancel with legitimate patient
-        client.post(f"/appointments/{app_id}/cancel", headers=patient_headers)
-    finally:
-        admin_client = get_supabase_admin_client()
-        if admin_client:
-            remove_appointments(admin_client, slot_id)
-            admin_client.table("availability_slots").delete().eq("id", slot_id).execute()
+    reopened = client.delete(f"/doctors/me/closures/{day}", headers=chamber["headers"])
+    assert reopened.json() == []
+    assert day in [
+        d["visit_date"] for d in client.get(f"/doctors/{chamber['doctor_id']}/days").json()
+    ]
 
 
-def test_concurrency_20_simultaneous_bookings(
-    client: TestClient, doctor_headers: dict, patient_headers: dict
-):
-    """Concurrency test: fires 20 simultaneous booking requests for 1 slot.
+# ------------------------------------------------------------------------------
+# Cancelling, seeing and not coming
+# ------------------------------------------------------------------------------
 
-    Guarantees:
-      - Exactly 1 request succeeds with 201 Created.
-      - Exactly 19 requests fail with 409 Conflict.
-      - Exactly 1 appointment row exists in PostgreSQL.
-    """
-    admin_client = get_supabase_admin_client()
-    assert admin_client is not None
 
-    # 1. Doctor creates 1 slot
-    now_utc = datetime.now(UTC)
-    start_time = now_utc + timedelta(days=29, hours=9)
-    end_time = start_time + timedelta(minutes=30)
-
-    slot_res = client.post(
-        "/doctors/me/slots",
-        headers=doctor_headers,
-        json={"start_time": start_time.isoformat(), "end_time": end_time.isoformat()},
+def test_a_patient_cancels_before_the_chamber_opens(client: TestClient, chamber: dict):
+    who = patient()
+    visit = take_serial(client, who["headers"], chamber["doctor_id"])
+    confirm_appointment(client, visit["id"], who["headers"])
+    intruder = patient()
+    assert (
+        client.post(f"/appointments/{visit['id']}/cancel", headers=intruder["headers"]).status_code
+        == 403
     )
-    assert slot_res.status_code == status.HTTP_201_CREATED
-    slot_id = slot_res.json()["id"]
+    res = client.post(
+        f"/appointments/{visit['id']}/cancel", headers=who["headers"], json={"reason": "Better"}
+    )
+    assert res.status_code == 200
+    assert res.json()["status"] == "cancelled"
 
-    try:
-        # 2. Fire 20 simultaneous booking requests concurrently
-        def book_worker(_):
-            with TestClient(app) as local_client:
-                return local_client.post(
-                    "/appointments", headers=patient_headers, json={"slot_id": slot_id}
-                )
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=20) as executor:
-            futures = [executor.submit(book_worker, i) for i in range(20)]
-            responses = [f.result() for f in concurrent.futures.as_completed(futures)]
+def test_nothing_can_be_cancelled_once_the_chamber_opens(client: TestClient, chamber: dict):
+    who = patient()
+    visit = take_serial(client, who["headers"], chamber["doctor_id"])
+    confirm_appointment(client, visit["id"], who["headers"])
+    open_chamber_now(visit["id"])
+    res = client.post(f"/appointments/{visit['id']}/cancel", headers=who["headers"], json={})
+    assert res.status_code == 400
 
-        status_codes = [r.status_code for r in responses]
 
-        # Verify atomic locking outcome
-        success_count = status_codes.count(status.HTTP_201_CREATED)
-        conflict_count = status_codes.count(status.HTTP_409_CONFLICT)
+def test_the_doctor_marks_serials_seen_once_the_chamber_opens(client: TestClient, chamber: dict):
+    who = patient()
+    visit = take_serial(client, who["headers"], chamber["doctor_id"])
+    confirm_appointment(client, visit["id"], who["headers"])
 
-        assert success_count == 1, (
-            f"Expected exactly 1 booking success, got {success_count}. Codes: {status_codes}"
+    early = client.post(f"/appointments/{visit['id']}/complete", headers=chamber["headers"])
+    assert early.status_code == 400
+    assert (
+        client.post(f"/appointments/{visit['id']}/complete", headers=who["headers"]).status_code
+        == 403
+    )
+
+    open_chamber_now(visit["id"])
+    res = client.post(f"/appointments/{visit['id']}/complete", headers=chamber["headers"])
+    assert res.status_code == 200
+    assert res.json()["status"] == AppointmentStatus.COMPLETED.value
+
+
+def test_a_patient_who_did_not_come_keeps_no_refund(client: TestClient, chamber: dict):
+    who = patient()
+    visit = take_serial(client, who["headers"], chamber["doctor_id"])
+    confirm_appointment(client, visit["id"], who["headers"])
+    assert (
+        client.post(f"/appointments/{visit['id']}/no-show", headers=chamber["headers"]).status_code
+        == 400
+    )
+
+    open_chamber_now(visit["id"])
+    assert (
+        client.post(f"/appointments/{visit['id']}/no-show", headers=who["headers"]).status_code
+        == 403
+    )
+    res = client.post(f"/appointments/{visit['id']}/no-show", headers=chamber["headers"])
+    assert res.status_code == 200
+    assert res.json()["status"] == "no_show"
+    assert res.json()["payment"]["refund_bdt"] is None
+    again = client.post(f"/appointments/{visit['id']}/complete", headers=chamber["headers"])
+    assert again.status_code == 400
+
+
+def test_an_unpaid_hold_cannot_be_marked(client: TestClient, chamber: dict):
+    visit = take_serial(client, patient()["headers"], chamber["doctor_id"])
+    open_chamber_now(visit["id"])
+    assert (
+        client.post(f"/appointments/{visit['id']}/no-show", headers=chamber["headers"]).status_code
+        == 400
+    )
+
+
+def test_now_serving_follows_the_serials_seen_today(client: TestClient, chamber: dict):
+    today = dhaka_day(0)
+    visits = []
+    for serial in (1, 2, 3):
+        who = patient()
+        row = sql(
+            """
+            INSERT INTO public.appointments
+                (patient_id, doctor_id, status, visit_date, serial_no, session_start,
+                 scheduled_start, scheduled_end)
+            VALUES (%s, %s, 'booked', %s, %s, now() - interval '1 hour', now(), now())
+            RETURNING id
+            """,
+            (who["id"], chamber["doctor_id"], today, serial),
         )
-        assert conflict_count == 19, (
-            f"Expected exactly 19 conflicts, got {conflict_count}. Codes: {status_codes}"
-        )
+        visits.append({**who, "id": str(row[0][0])})
 
-        # 3. Verify database state
-        db_apps = (
-            admin_client.table("appointments")
-            .select("*")
-            .eq("slot_id", slot_id)
-            .in_("status", ["pending_payment", "booked"])
-            .execute()
-        )
-        assert len(db_apps.data) == 1
+    def serving(who: dict) -> int | None:
+        mine = client.get("/appointments/me", headers=who["headers"]).json()
+        return next(a for a in mine if a["id"] == who["id"])["now_serving"]
 
-        db_slot = admin_client.table("availability_slots").select("*").eq("id", slot_id).execute()
-        assert db_slot.data[0]["is_booked"] is True
+    assert serving(visits[2]) == 1
+    client.post(f"/appointments/{visits[0]['id']}/complete", headers=chamber["headers"])
+    client.post(f"/appointments/{visits[1]['id']}/no-show", headers=chamber["headers"])
+    assert serving(visits[2]) == 3
 
-    finally:
-        # Cleanup appointment and slot
-        remove_appointments(admin_client, slot_id)
-        admin_client.table("availability_slots").delete().eq("id", slot_id).execute()
+    by_day = client.get(
+        "/appointments/me", headers=chamber["headers"], params={"visit_date": today}
+    ).json()
+    assert [a["serial_no"] for a in by_day] == [1, 2, 3]

@@ -5,7 +5,14 @@ import '../api/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// The times a doctor is open for booking.
+/// Weekdays in the order a Bangladeshi week runs, Saturday first. 0 is Sunday.
+const _weekOrder = [6, 0, 1, 2, 3, 4, 5];
+const _weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+String _dateText(DateTime day) =>
+    '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+
+/// The days a doctor sits and gives serials, and the dates they will not sit.
 class AvailabilityScreen extends StatefulWidget {
   const AvailabilityScreen({super.key});
 
@@ -13,97 +20,63 @@ class AvailabilityScreen extends StatefulWidget {
   State<AvailabilityScreen> createState() => _AvailabilityScreenState();
 }
 
+class _Row {
+  _Row(this.weekday, ChamberDay? day)
+      : sits = day != null,
+        opens = day?.opens ?? const ClockTime(16, 0),
+        maxSerials = TextEditingController(text: '${day?.maxSerials ?? 30}'),
+        minutes = TextEditingController(text: '${day?.minutesPerPatient ?? 10}');
+
+  final int weekday;
+  bool sits;
+  ClockTime opens;
+  final TextEditingController maxSerials;
+  final TextEditingController minutes;
+}
+
 class _AvailabilityScreenState extends State<AvailabilityScreen> {
-  Key _version = UniqueKey();
-
-  void _reload() => setState(() => _version = UniqueKey());
-
-  Future<void> _add() async {
-    final added = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => const _AddSlot());
-    if (added == true) _reload();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Availability')),
-        floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.add), label: const Text('Add a time')),
-        body: Loader<List<Slot>>(
-          key: _version,
-          load: Api.instance.mySlots,
-          builder: (context, slots, reload) {
-            final upcoming = slots.where((slot) => slot.end.isAfter(DateTime.now())).toList()
-              ..sort((a, b) => a.start.compareTo(b.start));
-            if (upcoming.isEmpty) {
-              return const EmptyView(
-                icon: Icons.schedule,
-                title: 'No open times',
-                body: 'Add times when patients can book you. Your profile must be approved first.',
-              );
-            }
-            return RefreshIndicator(
-              onRefresh: reload,
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                itemCount: upcoming.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) => _SlotTile(slot: upcoming[index], onChanged: reload),
-              ),
-            );
-          },
-        ),
-      );
-}
-
-class _SlotTile extends StatelessWidget {
-  const _SlotTile({required this.slot, required this.onChanged});
-
-  final Slot slot;
-  final Future<void> Function() onChanged;
-
-  Future<void> _delete(BuildContext context) async {
-    final ok = await confirm(context, title: 'Remove this time?', body: formatDateTime(slot.start), action: 'Remove', danger: true);
-    if (!ok) return;
-    try {
-      await Api.instance.deleteSlot(slot.id);
-      await onChanged();
-    } on ApiError catch (error) {
-      if (context.mounted) showMessage(context, error.message);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Card(
-        child: ListTile(
-          leading: const Icon(Icons.event_available_outlined),
-          title: Text(formatDay(slot.start), style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text('${formatTime(slot.start)} to ${formatTime(slot.end)}'),
-          trailing: slot.isBooked
-              ? const Tag('Booked', color: Palette.success, background: Palette.successTint)
-              : IconButton(tooltip: 'Remove', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(context)),
-        ),
-      );
-}
-
-class _AddSlot extends StatefulWidget {
-  const _AddSlot();
-
-  @override
-  State<_AddSlot> createState() => _AddSlotState();
-}
-
-class _AddSlotState extends State<_AddSlot> {
-  DateTime _day = DateTime.now().add(const Duration(days: 1));
-  TimeOfDay _time = const TimeOfDay(hour: 17, minute: 0);
-  int _minutes = 30;
+  late Future<void> _loading = _load();
+  List<_Row> _rows = [];
+  List<Closure> _closures = [];
   bool _busy = false;
 
-  DateTime get _start => DateTime(_day.year, _day.month, _day.day, _time.hour, _time.minute);
+  Future<void> _load() async {
+    final results = await Future.wait([Api.instance.mySchedule(), Api.instance.myClosures()]);
+    final days = results[0] as List<ChamberDay>;
+    _closures = results[1] as List<Closure>;
+    _rows = [
+      for (final weekday in _weekOrder) _Row(weekday, days.where((d) => d.weekday == weekday).firstOrNull),
+    ];
+  }
+
+  Future<void> _reload() async {
+    final next = _load();
+    setState(() => _loading = next);
+    await next.then((_) {}, onError: (_) {});
+  }
 
   Future<void> _save() async {
+    final sitting = _rows.where((row) => row.sits).toList();
+    for (final row in sitting) {
+      final serials = int.tryParse(row.maxSerials.text) ?? 0;
+      final minutes = int.tryParse(row.minutes.text) ?? 0;
+      if (serials < 1 || serials > 200 || minutes < 2 || minutes > 120) {
+        showMessage(context, '${_weekdayNames[row.weekday]} needs 1 to 200 serials and at least 2 minutes a patient.');
+        return;
+      }
+    }
     setState(() => _busy = true);
     try {
-      await Api.instance.addSlot(_start, _start.add(Duration(minutes: _minutes)));
-      if (mounted) Navigator.pop(context, true);
+      await Api.instance.saveSchedule([
+        for (final row in sitting)
+          ChamberDay(
+            weekday: row.weekday,
+            opens: row.opens,
+            maxSerials: int.parse(row.maxSerials.text),
+            minutesPerPatient: int.parse(row.minutes.text),
+          ),
+      ]);
+      if (mounted) showMessage(context, 'Weekly plan saved');
     } on ApiError catch (error) {
       if (mounted) showMessage(context, error.message);
     } finally {
@@ -111,42 +84,149 @@ class _AddSlotState extends State<_AddSlot> {
     }
   }
 
+  Future<void> _closeDate() async {
+    final now = DateTime.now();
+    final day = await showDatePicker(
+      context: context,
+      initialDate: now.add(const Duration(days: 1)),
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 60)),
+      helpText: 'Close a date',
+    );
+    if (day == null || !mounted) return;
+    final ok = await confirm(
+      context,
+      title: 'Close ${formatDay(day)}?',
+      body: 'Nobody can take a serial that day. Patients who already have one are cancelled and refunded in full.',
+      action: 'Close this date',
+      danger: true,
+    );
+    if (!ok) return;
+    try {
+      await Api.instance.closeDate(_dateText(day));
+      await _reload();
+      if (mounted) showMessage(context, '${formatDay(day)} is closed');
+    } on ApiError catch (error) {
+      if (mounted) showMessage(context, error.message);
+    }
+  }
+
+  Future<void> _reopen(Closure closure) async {
+    try {
+      await Api.instance.reopenDate(closure.closedOn);
+      await _reload();
+    } on ApiError catch (error) {
+      if (mounted) showMessage(context, error.message);
+    }
+  }
+
+  Future<void> _pickTime(_Row row) async {
+    final time = await showTimePicker(context: context, initialTime: TimeOfDay(hour: row.opens.hour, minute: row.opens.minute));
+    if (time != null) setState(() => row.opens = ClockTime(time.hour, time.minute));
+  }
+
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Add an open time', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.calendar_today_outlined),
-            label: Text(formatDay(_day)),
-            onPressed: () async {
-              final now = DateTime.now();
-              final day = await showDatePicker(context: context, initialDate: _day, firstDate: now, lastDate: now.add(const Duration(days: 90)));
-              if (day != null) setState(() => _day = day);
-            },
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.access_time),
-            label: Text(_time.format(context)),
-            onPressed: () async {
-              final time = await showTimePicker(context: context, initialTime: _time);
-              if (time != null) setState(() => _time = time);
-            },
-          ),
-          const SizedBox(height: 16),
-          SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 15, label: Text('15 min')),
-              ButtonSegment(value: 30, label: Text('30 min')),
-              ButtonSegment(value: 60, label: Text('1 hour')),
-            ],
-            selected: {_minutes},
-            onSelectionChanged: (choice) => setState(() => _minutes = choice.first),
-          ),
-          const SizedBox(height: 20),
-          FilledButton(onPressed: _busy ? null : _save, child: const Text('Add time')),
-        ]),
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Chamber days')),
+        body: FutureBuilder<void>(
+          future: _loading,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return ErrorView(message: snapshot.error.toString(), onRetry: _reload);
+            if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            return RefreshIndicator(
+              onRefresh: _reload,
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
+                const Text(
+                  'Tick the days you sit. Patients take serials, 1, 2, 3, in the order they book.',
+                  style: TextStyle(color: Palette.muted),
+                ),
+                const SectionTitle('Weekly plan'),
+                for (final row in _rows)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+                        child: Column(children: [
+                          CheckboxListTile(
+                            key: Key('sits-${row.weekday}'),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(_weekdayNames[row.weekday], style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: row.sits ? null : const Text('Not sitting'),
+                            value: row.sits,
+                            onChanged: (value) => setState(() => row.sits = value ?? false),
+                          ),
+                          if (row.sits)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 0, 8),
+                              child: Row(children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => _pickTime(row),
+                                    icon: const Icon(Icons.schedule, size: 18),
+                                    label: Text(row.opens.label),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 84,
+                                  child: TextField(
+                                    key: Key('serials-${row.weekday}'),
+                                    controller: row.maxSerials,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(labelText: 'Serials'),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 84,
+                                  child: TextField(
+                                    controller: row.minutes,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(labelText: 'Minutes'),
+                                  ),
+                                ),
+                              ]),
+                            ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                FilledButton(onPressed: _busy ? null : _save, child: const Text('Save weekly plan')),
+                const SizedBox(height: 4),
+                const Text('Serials already taken keep their numbers and times.', style: TextStyle(color: Palette.muted)),
+                const SectionTitle('Days you will not sit'),
+                const Text(
+                  'Close a date for a holiday or leave. Everyone with a serial that day is cancelled and refunded.',
+                  style: TextStyle(color: Palette.muted),
+                ),
+                const SizedBox(height: 8),
+                for (final closure in _closures)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.event_busy),
+                      title: Text(formatDay(DateTime.parse(closure.closedOn))),
+                      subtitle: closure.reason == null ? null : Text(closure.reason!),
+                      trailing: IconButton(
+                        tooltip: 'Open this date again',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => _reopen(closure),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _closeDate,
+                  icon: const Icon(Icons.event_busy_outlined),
+                  label: const Text('Close a date'),
+                ),
+                const SizedBox(height: 8),
+                const Text('All times are in Dhaka time.', style: TextStyle(color: Palette.muted)),
+              ]),
+            );
+          },
+        ),
       );
 }

@@ -1,6 +1,6 @@
 export type UserRole = 'patient' | 'doctor' | 'admin'
 export type VerificationStatus = 'pending' | 'approved' | 'rejected' | 'suspended'
-export type AppointmentStatus = 'pending_payment' | 'booked' | 'cancelled' | 'completed'
+export type AppointmentStatus = 'pending_payment' | 'booked' | 'cancelled' | 'completed' | 'no_show'
 
 export interface Specialty {
   id: string
@@ -65,13 +65,31 @@ export interface AdminPatient {
   appointment_count: number
 }
 
-export interface AvailabilitySlot {
-  id: string
-  doctor_id: string
+/** A coming day patients can take a serial with a doctor. Times are ISO, Dhaka dates */
+export interface SerialDay {
+  visit_date: string
+  session_start: string
+  max_serials: number
+  serials_left: number
+  minutes_per_patient: number
+  next_serial: number
+}
+
+/** One weekday the doctor sits. 0 is Sunday and 6 is Saturday; start_time is Dhaka time, HH:MM */
+export interface ChamberDay {
+  weekday: number
   start_time: string
-  end_time: string
-  is_booked: boolean
-  created_at?: string | null
+  max_serials: number
+  minutes_per_patient: number
+}
+
+export interface ChamberSchedule {
+  days: ChamberDay[]
+}
+
+export interface Closure {
+  closed_on: string
+  reason?: string | null
 }
 
 export interface DoctorRecommendation {
@@ -86,7 +104,9 @@ export interface DoctorRecommendation {
   clinic_name?: string | null
   city: string | null
   match_score: number
+  /** Serials left over the coming two weeks */
   available_slots_count: number
+  /** When the doctor's next chamber with serials left opens */
   soonest_slot?: string | null
   match_explanation: string
   listing_source?: ListingSource
@@ -98,10 +118,17 @@ export interface Appointment {
   id: string
   patient_id: string
   doctor_id: string
-  slot_id?: string | null
   status: AppointmentStatus
+  /** The chamber day, a Dhaka date */
+  visit_date?: string | null
+  serial_no?: number | null
+  /** When the chamber opens that day */
+  session_start?: string | null
+  /** On the day, the serial the doctor is seeing now */
+  now_serving?: number | null
   created_at: string
   updated_at?: string | null
+  /** The estimated turn, worked out from the serial */
   start_time?: string | null
   end_time?: string | null
   doctor?: {

@@ -109,10 +109,10 @@ python backend/scripts/purge_expired.py
 # Charge this month's doctor subscriptions. Run daily, each month is charged once
 python backend/scripts/bill_subscriptions.py
 
-# Make 1,000 directory doctors bookable partners with fees and chamber times, or undo it
+# Make 1,000 directory doctors bookable partners with fees and weekly chamber plans, or undo it
 python backend/scripts/make_partner_doctors.py --dry-run
 python backend/scripts/make_partner_doctors.py
-python backend/scripts/make_partner_doctors.py --top-up   # Next 14 days of times. start.ps1 runs it
+python backend/scripts/make_partner_doctors.py --top-up   # A weekly plan for any partner without one. start.ps1 runs it
 python backend/scripts/make_partner_doctors.py --undo
 
 # Import the owner's doctor directory from "doctor db/", which is private and never committed
@@ -274,6 +274,14 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
   - Routes: `POST /records`, `PUT|DELETE /records/{id}`, `POST /records/{id}/send|correct|reports`, `GET /records/me`, `GET /records/me/unread`, `GET /records/{id}`, `GET /records/reports/{id}/url`, `GET /doctors/me/patients`, `GET /doctors/me/patients/{id}`. Web: `/records`, `/records/:id`, `/doctor/patients`, `/doctor/patients/:id`, `/doctor/records/new`, `/doctor/records/:id`. Mobile: a Records tab for patients with an unread badge and camera upload, a Patients tab and record editor for doctors
   - Partner and directory doctors have no account, so only registered doctors can write records
   - 967 backend tests on local Supabase, 72 Vitest, 152 Playwright and 23 Flutter tests pass
+- [x] **Phase 5k: Serial Numbers Instead of Time Slots**
+  - Migrations `00019` (`no_show` status) and `00020`: `chamber_schedules` (one sitting a weekday: opening time, most serials, minutes a patient), `chamber_closures`, and appointments gain `visit_date`, `serial_no` and `session_start`. `availability_slots` and `slot_id` are gone; old appointments became serials in time order
+  - `book_serial_atomic` locks the day's sitting, so 20 patients booking at once get serials 1 to 20. A serial is never given twice, even after a cancellation. One serial a patient a doctor a day, up to 14 days ahead, until the chamber opens or the day is full
+  - `scheduled_start` is now the estimated turn (opening plus the patients ahead), so cancelling and the rest keep working. Cancelling is allowed until the chamber opens; seeing a patient or marking that they did not come, once it has. A patient who did not come keeps no refund. Closing a date cancels its serials with full refunds
+  - "Now serving" is the lowest confirmed serial not yet seen on today's chamber, worked out on each read
+  - Routes: `GET|PUT /doctors/me/schedule`, `GET|POST /doctors/me/closures`, `DELETE /doctors/me/closures/{date}`, `GET /doctors/{id}/days`, `POST /appointments` with `doctor_id` and `visit_date`, `POST /appointments/{id}/no-show`. Web: day picker with serial and estimated turn, Chamber days page, the doctor's day list in serial order. Mobile the same
+  - Partner doctors sit three days a week from 4:00 PM with 20 to 40 serials by seniority; `make_partner_doctors.py --top-up` gives any partner without one its plan
+  - 981 backend tests on local Supabase, 75 Vitest, 153 Playwright and 27 Flutter tests pass
 - [ ] **Phase 6: Mobile App & Production Deployment**
   - [x] Flutter app in `mobile/` (Flutter 3.50, `material_ui`): patients chat with Medi, see emergency and crisis alerts, find doctors, book, and manage appointments; doctors manage appointments, open times and their practice profile. Admins use the web
   - [x] Same API and Supabase sign-in as the web app, same black and white design with violet for AI, MediMatch launcher icon. Directory doctors show "Not yet verified" and cannot be booked
@@ -284,6 +292,9 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
 ---
 
 ## Decisions Log
+- **2026-12-09**: On the owner's instruction, every doctor gives serial numbers from a chamber opening time, as chambers in Bangladesh do, instead of time slots. Partner doctors open at 4:00 PM. Each doctor sets their own days, opening time, most serials and minutes a patient.
+- **2026-12-09**: A cancelled or expired serial is not given again, so the number a patient was told never moves to someone else. The turn time shown is an estimate and is labelled so.
+- **2026-12-09**: Windows can reserve the local Supabase ports after WSL restarts. `net stop winnat` then `net start winnat` in an administrator terminal frees them.
 - **2026-12-02**: Doctors write prescriptions, tests and advice for their own patients, and rule 3 still binds only the assistant. A doctor's private note lives in its own table rather than a column, because RLS cannot hide one column from a row the patient may read.
 - **2026-12-02**: Sent records are locked by a trigger, which lets through only changes cascading from a deleted account or visit. Corrections are new records that point at the one they replace, so what a patient was told is never rewritten.
 - **2026-11-30**: On the owner's instruction, 1,000 directory doctors become `partner` listings that show as verified and can be booked, with fees and missing experience made up from their job title. This overrides rule 5 for those doctors only, for the university project. The other 6,537 stay "Not yet verified".

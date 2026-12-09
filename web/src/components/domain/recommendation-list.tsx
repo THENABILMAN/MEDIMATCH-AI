@@ -40,7 +40,9 @@ export function RecommendationList({ recommendations }: { recommendations: Docto
                     ? t('chat.contactToBook')
                     : doctor.soonest_slot
                       ? t('chat.soonest', { time: formatDateTime(doctor.soonest_slot, i18n.language) })
-                      : t('chat.slotsAvailable', { count: doctor.available_slots_count })}
+                      : doctor.available_slots_count > 0
+                        ? t('chat.slotsAvailable', { count: doctor.available_slots_count })
+                        : t('chat.noSerials')}
                   {' · '}
                   {feeText(doctor.consultation_fee, t, i18n.language)}
                 </p>

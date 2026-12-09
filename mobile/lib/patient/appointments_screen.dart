@@ -85,7 +85,7 @@ class _AppointmentCardState extends State<_AppointmentCard> {
     final ok = await confirm(
       context,
       title: 'Cancel this appointment?',
-      body: 'The time becomes free for someone else.',
+      body: 'Your serial is released and the number is not given again.',
       action: 'Cancel appointment',
       danger: true,
     );
@@ -119,7 +119,6 @@ class _AppointmentCardState extends State<_AppointmentCard> {
     final subtitle = widget.forDoctor
         ? (a.patientPhone ?? '')
         : [a.doctorSpecialties.join(', '), a.doctorPlace ?? ''].where((p) => p.isNotEmpty).join(' · ');
-    final started = a.start != null && a.start!.isBefore(DateTime.now());
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
@@ -131,7 +130,22 @@ class _AppointmentCardState extends State<_AppointmentCard> {
               Tag.appointment(a.status),
             ]),
             if (subtitle.isNotEmpty) ...[const SizedBox(height: 2), Text(subtitle, style: const TextStyle(color: Palette.muted))],
-            if (a.start != null) ...[
+            if (a.serialNo != null) ...[
+              const SizedBox(height: 8),
+              Row(children: [
+                Text('Serial ${a.serialNo}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    [
+                      if (a.opens != null) formatDay(a.opens!),
+                      if (a.start != null) 'turn about ${formatTime(a.start!)}',
+                    ].join(' · '),
+                    style: const TextStyle(color: Palette.muted),
+                  ),
+                ),
+              ]),
+            ] else if (a.start != null) ...[
               const SizedBox(height: 8),
               Row(children: [
                 const Icon(Icons.schedule, size: 18),
@@ -139,6 +153,16 @@ class _AppointmentCardState extends State<_AppointmentCard> {
                 Text(formatDateTime(a.start!), style: const TextStyle(fontWeight: FontWeight.w600)),
               ]),
             ],
+            if (!widget.forDoctor && a.status == 'booked' && a.patientsAhead != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  a.patientsAhead == 0
+                      ? 'Now serving serial ${a.nowServing}. It is your turn.'
+                      : 'Now serving serial ${a.nowServing}. ${a.patientsAhead} ahead of you.',
+                  style: const TextStyle(color: Palette.ai, fontWeight: FontWeight.w700),
+                ),
+              ),
             if (!widget.forDoctor) _PaymentLine(appointment: a),
             if (a.status == 'pending_payment' && !widget.forDoctor) ...[
               const SizedBox(height: 12),
@@ -154,25 +178,30 @@ class _AppointmentCardState extends State<_AppointmentCard> {
                     },
                     child: const Text('Pay deposit'),
                   ),
-                if (a.needsDeposit && !started)
+                if (a.needsDeposit && !a.chamberOpened)
                   OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Cancel')),
               ]),
             ],
             if (a.status == 'booked' || (widget.forDoctor && a.status == 'completed')) ...[
               const SizedBox(height: 12),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                if (widget.forDoctor && a.status == 'booked' && started)
+                if (widget.forDoctor && a.status == 'booked' && a.chamberOpened) ...[
                   FilledButton(
-                    onPressed: _busy ? null : () => _run(() => Api.instance.completeAppointment(a.id), 'Marked as completed'),
-                    child: const Text('Mark completed'),
+                    onPressed: _busy ? null : () => _run(() => Api.instance.completeAppointment(a.id), 'Marked as seen'),
+                    child: const Text('Seen'),
                   ),
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _run(() => Api.instance.markNoShow(a.id), 'Marked as not coming'),
+                    child: const Text('Didn’t come'),
+                  ),
+                ],
                 if (widget.forDoctor && a.patientId != null)
                   OutlinedButton.icon(
                     onPressed: _busy ? null : _writeRecord,
                     icon: const Icon(Icons.edit_note),
                     label: const Text('Write record'),
                   ),
-                if (a.status == 'booked' && !started)
+                if (a.status == 'booked' && !a.chamberOpened)
                   OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Cancel')),
               ]),
             ],
