@@ -7,12 +7,15 @@
   --color-white: #ffffff;
   --color-transparent: transparent;
   --color-current: currentColor;
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-surface: var(--surface);
-  --color-canvas: var(--canvas);
-  --color-border: var(--border);
-  --color-control: var(--border-control);
+
+  /* Dark-mode / Cyberpunk medical theme override */
+  --color-ink: #f8fafc;
+  --color-muted: #94a3b8;
+  --color-surface: #1e293b;
+  --color-canvas: #0f172a;
+  --color-border: #334155;
+  --color-control: #475569;
+
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-pressed: var(--primary-pressed);
