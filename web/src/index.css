@@ -25,7 +25,7 @@
   /* Electric Violet AI Accent */
   --color-ai: #8b5cf6;
   --color-ai-tint: #2e1065;
-  
+
   --color-danger: var(--danger);
   --color-danger-pressed: var(--danger-pressed);
   --color-danger-tint: var(--danger-tint);
@@ -36,8 +36,12 @@
 
   --font-sans: var(--font-ui);
 
+  /* Replace --shadow-*: initial; and --shadow-overlay with: */
   --shadow-*: initial;
   --shadow-overlay: var(--overlay-shadow);
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.12);
+  --shadow-glow: 0 0 20px rgb(16 185 129 / 0.35);
 
   --default-transition-duration: 300ms;
   --default-transition-timing-function: var(--ease-state);
