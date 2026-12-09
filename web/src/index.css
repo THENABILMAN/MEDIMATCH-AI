@@ -235,6 +235,7 @@
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
     text-size-adjust: 100%;
+    outline: 1px solid rgb(239 68 68 / 0.15);
   }
 
   body {
@@ -298,7 +299,7 @@
 
   .page-gutter {
     width: 100%;
-    max-width: 1200px;
+    max-width: 1440px;
     margin-inline: auto;
     padding-inline: 16px;
   }
