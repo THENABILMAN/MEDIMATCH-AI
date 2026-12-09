@@ -84,9 +84,10 @@
 /* Every piece of text uses one of these. Sizes are Tailwind scale steps. See docs/DESIGN.md */
 @utility heading-1 {
   font-size: var(--text-6xl);
-  line-height: 1;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  line-height: 0.95;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
 }
 @utility heading-2 {
   font-size: var(--text-5xl);
