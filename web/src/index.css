@@ -354,9 +354,10 @@
     transform: scale(1) translateY(0);
   }
 
-  .tagline-word {
-    opacity: 0.3;
-    transition: opacity 500ms var(--ease-state);
+ .tagline-word {
+    opacity: 0.25;
+    filter: blur(1px);
+    transition: all 400ms var(--ease-state);
   }
 
   .tagline-word[data-on] {
