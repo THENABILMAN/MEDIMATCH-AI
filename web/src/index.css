@@ -365,9 +365,12 @@
 
   /* --hero runs from 0 to 1 as the first screen leaves. The card sinks back as the page moves on */
   .hero-scroll {
-    transform: translateY(calc(var(--hero, 0) * 64px)) scale(calc(1 - var(--hero, 0) * 0.08));
+    transform: perspective(1000px)
+               translateY(calc(var(--hero, 0) * -40px))
+               rotateX(calc(var(--hero, 0) * 8deg))
+               scale(calc(1 - var(--hero, 0) * 0.05));
     transform-origin: top center;
-    opacity: calc(1 - var(--hero, 0) * 0.5);
+    opacity: calc(1 - var(--hero, 0) * 0.7);
     will-change: transform;
   }
 
