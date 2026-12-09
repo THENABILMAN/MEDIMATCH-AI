@@ -373,11 +373,11 @@
 
   .reveal .reveal-item {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateX(-24px);
     transition:
-      opacity 700ms var(--ease-state),
-      transform 700ms var(--ease-state);
-    transition-delay: calc(var(--order, 0) * 60ms);
+      opacity 500ms var(--ease-state),
+      transform 500ms var(--ease-state);
+    transition-delay: calc(var(--order, 0) * 140ms); /* Slower domino effect */
   }
 
   .reveal[data-shown] .reveal-item {
