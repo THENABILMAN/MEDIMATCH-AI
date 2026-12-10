@@ -56,9 +56,21 @@ def run_cli():
     print(DISCLAIMER_MESSAGE)
     print("-" * 50 + "\n")
 
+
+    auto_prompts = [
+        "Amar 3 din dhore khub matha byatha ar jor",  # Banglish test
+        "No chest pain, just dizziness and nausea. Budget under 1000 BDT in Dhanmondi.",
+        "Actually I am having severe chest pain and trouble breathing right now",  # Safety escalation test
+    ]
+
+
     while True:
         try:
-            user_input = input("👤 You: ").strip()
+            if auto_prompts:
+                user_input = auto_prompts.pop(0)
+                print(f"👤 You (AUTO): {user_input}")
+            else:
+                user_input = input("👤 You: ").strip()
         except (KeyboardInterrupt, EOFError):
             print("\nSession ended.")
             break
