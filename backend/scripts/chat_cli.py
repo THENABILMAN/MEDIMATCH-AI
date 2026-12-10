@@ -9,6 +9,8 @@ Usage:
 
 import sys
 import uuid
+import json
+import time
 from pathlib import Path
 
 # Ensure UTF-8 output on Windows
@@ -67,6 +69,19 @@ def run_cli():
         if user_input.lower() in ["exit", "quit", "q"]:
             print("\nThank you for using MediMatch AI. Goodbye!")
             break
+
+        if user_input.lower() == "/new":
+            conv = create_conversation(patient_id=patient_id, title="CLI Reset Session")
+            conversation_id = conv["id"]
+            print(f"\n🔄 [Started Fresh Session: {conversation_id}]\n")
+            continue
+
+        if user_input.lower().startswith("/patient "):
+            patient_id = user_input.split(" ", 1)[1].strip()
+            conv = create_conversation(patient_id=patient_id, title="Switched Patient Session")
+            conversation_id = conv["id"]
+            print(f"\n👤 [Switched Patient ID to: {patient_id} | Session: {conversation_id}]\n")
+            continue
 
         print("\nThinking...")
         try:
