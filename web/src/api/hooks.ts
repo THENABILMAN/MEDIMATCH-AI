@@ -419,8 +419,11 @@ export const deskKeys = {
   messages: (threadId: string) => ['desk', 'messages', threadId] as const,
 }
 
-// Chats and the day board refresh on their own every few seconds while open
-const LIVE_MS = 5000
+// Chats and the day board refresh on their own every few seconds while open. They keep going in a
+// window behind another one, as when a patient and an assistant chat side by side, and check at
+// once when the window comes back
+const LIVE_MS = 3000
+const LIVE = { refetchIntervalInBackground: true, refetchOnWindowFocus: 'always' } as const
 
 export function useMyAssistants() {
   return useQuery({ queryKey: deskKeys.assistants, queryFn: api.assistants.list, staleTime: 0 })
@@ -452,7 +455,8 @@ export function useDayBoard(doctorId: string | undefined, day: string) {
     queryFn: () => api.chamber.board(doctorId ?? '', day),
     enabled: Boolean(doctorId),
     staleTime: 0,
-    refetchInterval: LIVE_MS * 3,
+    refetchInterval: LIVE_MS * 5,
+    ...LIVE,
   })
 }
 
@@ -521,11 +525,11 @@ export function useChamberReopenDate(doctorId: string | undefined) {
 /* Chat with the chamber */
 
 export function useDeskThreads(enabled = true) {
-  return useQuery({ queryKey: deskKeys.threads, queryFn: api.desk.threads, enabled, refetchInterval: LIVE_MS * 3 })
+  return useQuery({ queryKey: deskKeys.threads, queryFn: api.desk.threads, enabled, refetchInterval: LIVE_MS * 2, ...LIVE })
 }
 
 export function useDeskUnread(enabled: boolean) {
-  return useQuery({ queryKey: deskKeys.unread, queryFn: api.desk.unread, enabled, refetchInterval: 30 * 1000 })
+  return useQuery({ queryKey: deskKeys.unread, queryFn: api.desk.unread, enabled, refetchInterval: 15 * 1000, ...LIVE })
 }
 
 export function useDeskInbox(doctorId: string | undefined) {
@@ -534,6 +538,7 @@ export function useDeskInbox(doctorId: string | undefined) {
     queryFn: () => api.desk.inbox(doctorId ?? ''),
     enabled: Boolean(doctorId),
     refetchInterval: LIVE_MS * 2,
+    ...LIVE,
   })
 }
 
@@ -552,6 +557,7 @@ export function useDeskMessages(threadId: string | undefined) {
     enabled: Boolean(threadId),
     staleTime: 0,
     refetchInterval: LIVE_MS,
+    ...LIVE,
     queryFn: async () => {
       const messages = await api.desk.messages(threadId ?? '')
       // Opening a chat marks it read
