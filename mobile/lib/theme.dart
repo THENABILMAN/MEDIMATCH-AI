@@ -103,11 +103,10 @@ ThemeData buildTheme() {
       checkmarkColor: Colors.white,
       side: const BorderSide(color: Palette.border),
       shape: const StadiumBorder(),
-      labelStyle: WidgetStateTextStyle.resolveWith(
-        (states) => (text.labelLarge ?? const TextStyle()).copyWith(
-          color: states.contains(WidgetState.selected) ? Colors.white : Palette.ink,
-        ),
-      ),
+      // A plain style for unpicked chips and a second one for picked ones. A state-dependent
+      // style came through with no colour, so unpicked labels were painted white on white.
+      labelStyle: (text.labelLarge ?? const TextStyle()).copyWith(color: Palette.ink),
+      secondaryLabelStyle: (text.labelLarge ?? const TextStyle()).copyWith(color: Colors.white),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
