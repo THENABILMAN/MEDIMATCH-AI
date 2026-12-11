@@ -245,6 +245,8 @@ def test_closing_account_clears_identity_and_chat_but_not_appointments(account_c
     assert profile_update["phone"] is None
     assert ("conversations", "delete", None) in client.log
     assert not any(t == "appointments" and op == "delete" for t, op, _d in client.log)
+    # The Google link goes too, so the Gmail can sign up again rather than meet a banned account
+    client.rpc.assert_any_call("forget_sign_in_links", {"p_user_id": "u1"})
 
 
 def test_failed_identity_update_erases_nothing(account_client):

@@ -121,6 +121,12 @@ def anonymize_patient_account(user_id: str, role: UserRole) -> dict[str, Any]:
             detail="Your account could not be closed. Please try again.",
         ) from e
 
+    # A Google link would keep the Gmail and send its next sign in to this banned account
+    try:
+        client.rpc("forget_sign_in_links", {"p_user_id": user_id}).execute()
+    except Exception as e:
+        logger.error(f"Could not remove sign-in links for {user_id}: {type(e).__name__}")
+
     _erase_chat_data(client, user_id)
     client.table("profiles").update(
         {
