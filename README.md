@@ -70,7 +70,7 @@ supabase/         23 SQL migrations and the local stack config
 docs/             Design, deployment, privacy, security, audit and evaluation reports
 start.ps1         Starts everything on Windows
 .env.example      Every backend setting
-CLAUDE.md         Project rules, every command, status and decisions
+docs/PROJECT_GUIDE.md  Project rules, every command, status and decisions
 ```
 
 ## Run it locally
@@ -161,7 +161,7 @@ cd mobile && flutter test                  # Fake server, no backend needed
 
 ## Docs
 
-- [CLAUDE.md](CLAUDE.md): every command, the status of each phase, and why each decision was made
+- [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md): every command, the status of each phase, and why each decision was made
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): settings, migrations, Docker and scheduled jobs
 - [docs/PRIVACY.md](docs/PRIVACY.md): what is stored and what leaves the server
 - [docs/SECURITY_REPORT.md](docs/SECURITY_REPORT.md): security tests and known gaps

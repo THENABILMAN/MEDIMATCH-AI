@@ -1,4 +1,4 @@
-# CLAUDE.md — MediMatch AI Development Guidelines
+# MediMatch AI Project Guide
 
 ## Project Summary
 MediMatch AI is an AI-powered doctor recommendation and appointment booking platform designed to connect patients with verified medical specialists. Patients can describe symptoms naturally to an intelligent conversational assistant, which clarifies details safely and guides them to appropriate doctors. The system leverages hybrid semantic search with MongoDB and Supabase PostgreSQL to offer verified doctor comparisons, live scheduling, and seamless booking across web and mobile platforms.
@@ -40,7 +40,7 @@ MEDIMATCH-AI/
 │   └── migrations/         # Supabase SQL schema migrations and RLS policies
 ├── docs/                   # Design, deployment, privacy, audit, security and eval reports
 ├── .env.example            # Canonical environment variable reference
-├── CLAUDE.md               # Project instructions and status tracking
+├── docs/PROJECT_GUIDE.md   # Project rules, commands, status and decisions
 └── README.md               # Developer onboarding and runbook
 ```
 

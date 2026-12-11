@@ -8,7 +8,7 @@ Step 1 of the visual redesign, written 2026-11-05 before any code changed. It co
 - **Automated checks:** all 76 tests passed on these captures. That covers no serious or critical axe issues, no console errors, no failed requests and no sideways scrolling.
 - **Reviewed by eye:** every screen at all three sizes, using cropped contact sheets. On long pages only the top of the screen was reviewed this round: home, and the lower parts of account, doctor profile, admin queue and the component gallery on mobile.
 - **Not captured:** loading and error states. Empty states were captured for appointments, search and credentials. Loading and error states are tested by behaviour, but they haven't been reviewed visually.
-- **Skills:** the local copies in `.claude/skills/` were used, and every URL was fetched except one.
+- **Design references:** local copies were used, and every URL was fetched except one.
 
 | Source | Result |
 |---|---|
@@ -16,7 +16,7 @@ Step 1 of the visual redesign, written 2026-11-05 before any code changed. It co
 | Web Design Guidelines, and the rules it points to | Fetched |
 | Awesome Design | Fetched. It has no healthcare system. |
 | Playwright CLI | Fetched |
-| Image to Code on GitHub | **404.** The local copy in `.claude/skills/image-to-code/` is available. |
+| Image to Code on GitHub | **404.** A local copy was used instead. |
 
 `docs/PLAN.md` no longer exists, because it was removed in the cleanup as stale. `docs/UI_REVIEW.md` was removed too, and the brief recreates it in Step 5.
 

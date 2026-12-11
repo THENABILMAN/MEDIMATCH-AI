@@ -2,7 +2,7 @@
 
 Audit date: 2026-11-04, at commit `9027d3f`. No application code was changed for this audit.
 
-Part of this code was written by Claude Code earlier in the same project (`account_service.py`, migrations `00006` and `00007`, the credential routes). It is judged the same way as the rest.
+Part of this code was written earlier in the same project (`account_service.py`, migrations `00006` and `00007`, the credential routes). It is judged the same way as the rest.
 
 **Evidence labels**
 - **PROVEN:** the behaviour was observed by running it.
@@ -354,7 +354,7 @@ Provider: Pinecone Inference with `llama-text-embed-v2`, 1024 dimensions. The li
 | Severity | Finding | Evidence |
 |---|---|---|
 | High | `email-validator` is undeclared, so a clean install cannot start | PROVEN |
-| High | Nothing is pinned, although `CLAUDE.md` calls `requirements.txt` frozen. A fresh install moved FastAPI from 0.125 to 0.162 and Starlette from 0.49 to 1.10 | PROVEN |
+| High | Nothing is pinned, although the project guide calls `requirements.txt` frozen. A fresh install moved FastAPI from 0.125 to 0.162 and Starlette from 0.49 to 1.10 | PROVEN |
 | Medium | `asyncpg`, `python-dotenv` and `gotrue` are declared but never imported. `gotrue` also overlaps with the newer `supabase-auth` | PROVEN |
 | Medium | `pytest` and `ruff` are in runtime requirements | READ |
 | Low | Python 3.14 on this machine, 3.12 in the docs, and `>=3.11` in `pyproject.toml` | PROVEN |
@@ -375,7 +375,7 @@ Every path in `web/src/api/client.ts` exists in the API. No missing endpoints we
 
 ## 4. Missing From the Project
 
-No Dockerfile, docker-compose, CI, Makefile, pre-commit, mypy configuration or coverage configuration. `CLAUDE.md` and `docs/PLAN.md` overstate status, including the 100% eval score and the race test.
+No Dockerfile, docker-compose, CI, Makefile, pre-commit, mypy configuration or coverage configuration. The project guide and `docs/PLAN.md` overstate status, including the 100% eval score and the race test.
 
 ## 5. Fix Plan
 

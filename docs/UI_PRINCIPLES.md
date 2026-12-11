@@ -2,7 +2,7 @@
 
 A patient may open this product frightened, on a mid-range Android phone, on a slow network. Every rule here serves that person first. `docs/DESIGN.md` holds the exact values.
 
-**When rules conflict:** (1) accessibility and the safety rules in `CLAUDE.md`, (2) Web Interface Guidelines, (3) Taste Skill, (4) the project brief.
+**When rules conflict:** (1) accessibility and the safety rules in `docs/PROJECT_GUIDE.md`, (2) Web Interface Guidelines, (3) Taste Skill, (4) the project brief.
 
 ## Safety comes before design
 - Emergency text appears exactly as the backend sent it: full width, never softened, collapsed or dismissible, with no doctors beneath it.
