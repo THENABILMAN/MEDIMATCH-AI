@@ -34,7 +34,12 @@ jobs:
       - name: Types
         run: mypy app
       - name: Known vulnerabilities
-        run: pip-audit -r requirements.txt
+        # orjson 3.13.0 comes in through LangGraph and has no fixed release yet. The app never
+        # calls it and LangSmith tracing is off. Drop these once a fixed orjson is out.
+        run: >-
+          pip-audit -r requirements.txt
+          --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404
+          --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
       - name: Start local Supabase
         working-directory: .
         run: npx -y supabase@latest start -x studio,imgproxy,vector,logflare,mailpit,realtime,edge-runtime,postgres-meta,supavisor
