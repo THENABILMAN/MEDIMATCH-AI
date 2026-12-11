@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.core.cache import forgets_profiles
 from app.core.config import settings
 from app.core.supabase import create_auth_client, get_supabase_admin_client
 from app.models.enums import UserRole, VerificationStatus
@@ -78,6 +79,7 @@ def _remove_account(client: Any, user_id: str) -> None:
         logger.error(f"Could not remove incomplete account {user_id}: {type(e).__name__}")
 
 
+@forgets_profiles
 def register_patient_service(req: RegisterPatientRequest) -> dict[str, Any]:
     """Register a new patient account."""
     client = _require_admin_client()
@@ -97,6 +99,7 @@ def register_patient_service(req: RegisterPatientRequest) -> dict[str, Any]:
     }
 
 
+@forgets_profiles
 def register_doctor_service(req: RegisterDoctorRequest) -> dict[str, Any]:
     """Register a new doctor account with default 'pending' verification status."""
     client = _require_admin_client()
@@ -148,6 +151,7 @@ def register_doctor_service(req: RegisterDoctorRequest) -> dict[str, Any]:
     }
 
 
+@forgets_profiles
 def become_doctor_service(user_id: str) -> dict[str, Any]:
     """Turns a brand-new patient account into a doctor account.
 

@@ -12,6 +12,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.core.cache import forgets_profiles
 from app.core.supabase import get_supabase_admin_client
 from app.models.enums import UserRole
 from app.schemas.chamber import AssistantRow, AssistedDoctor, ClaimResult
@@ -149,6 +150,7 @@ def remove(doctor_user_id: str, invite_id: str) -> list[AssistantRow]:
     return list_assistants(doctor_user_id)
 
 
+@forgets_profiles
 def claim(user: UserMeResponse) -> ClaimResult:
     """Links the invites for this account's email. Called after every sign in, so it is cheap."""
     if not user.email:

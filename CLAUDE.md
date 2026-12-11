@@ -300,6 +300,7 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
 ---
 
 ## Decisions Log
+- **2026-12-11**: The database is about 300 ms away, so the API remembers a checked sign-in for up to a minute and a profile for 15 seconds, forgetting the profile on any role or profile change. Requests share one connection pool, independent reads run together, and read paths free expired deposit holds at most every 30 seconds. Tests turn all of this off.
 - **2026-12-11**: Closing a patient account now also removes its Google link (migration `00023`). Before, the Gmail stayed linked to the banned account, so signing in with it again failed with "User is banned" and the address stayed stored. The Gmail can now make a new, empty account.
 - **2026-12-11**: On the owner's instruction, doctors add chamber assistants by Gmail. Assistants never see medical records or payments, because running the queue does not need them. A Gmail that already has patient history cannot become an assistant, so one account never mixes the two.
 - **2026-12-11**: Moving a patient changes the call order, never the serial number. A serial moved to another day takes a new number there, and its old number is not given again. Waiting patients are told by a notice in their chamber chat.

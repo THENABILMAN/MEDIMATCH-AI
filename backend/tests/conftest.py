@@ -101,6 +101,10 @@ os.environ.update(
         "EMBEDDING_PROVIDER": "fake",
         "RATE_LIMIT_ENABLED": "false",
         "SYNC_IN_BACKGROUND": "false",
+        # Tests change rows directly and must see the change at once
+        "TOKEN_CACHE_SECONDS": "0",
+        "PROFILE_CACHE_SECONDS": "0",
+        "HOLD_RELEASE_EVERY_SECONDS": "0",
     }
 )
 

@@ -14,6 +14,7 @@ from fastapi import HTTPException, status
 from postgrest import APIError, SyncPostgrestClient
 
 from app.core.config import settings
+from app.core.parallel import together
 from app.core.supabase import get_supabase_admin_client
 from app.models.enums import AppointmentStatus, UserRole, VerificationStatus
 from app.schemas.appointment import (
@@ -286,43 +287,46 @@ def serial_days(doctor_ids: list[str], days_ahead: int | None = None) -> dict[st
     last = today + timedelta(days=days_ahead)
     now = datetime.now(UTC)
 
+    plans, closures, booked = together(
+        lambda: (
+            client.table("chamber_schedules")
+            .select("doctor_id, weekday, start_time, max_serials, minutes_per_patient")
+            .in_("doctor_id", doctor_ids)
+            .execute()
+            .data
+            or []
+        ),
+        lambda: (
+            client.table("chamber_closures")
+            .select("doctor_id, closed_on")
+            .in_("doctor_id", doctor_ids)
+            .gte("closed_on", today.isoformat())
+            .lte("closed_on", last.isoformat())
+            .execute()
+            .data
+            or []
+        ),
+        lambda: (
+            client.table("appointments")
+            .select("doctor_id, visit_date, serial_no, status")
+            .in_("doctor_id", doctor_ids)
+            .gte("visit_date", today.isoformat())
+            .lte("visit_date", last.isoformat())
+            .execute()
+            .data
+            or []
+        ),
+    )
     schedules: dict[str, dict[int, dict[str, Any]]] = {}
-    for row in (
-        client.table("chamber_schedules")
-        .select("doctor_id, weekday, start_time, max_serials, minutes_per_patient")
-        .in_("doctor_id", doctor_ids)
-        .execute()
-        .data
-        or []
-    ):
+    for row in plans:
         schedules.setdefault(str(row["doctor_id"]), {})[row["weekday"]] = row
     if not schedules:
         return {}
 
-    closed = {
-        (str(r["doctor_id"]), r["closed_on"])
-        for r in client.table("chamber_closures")
-        .select("doctor_id, closed_on")
-        .in_("doctor_id", list(schedules))
-        .gte("closed_on", today.isoformat())
-        .lte("closed_on", last.isoformat())
-        .execute()
-        .data
-        or []
-    }
-
+    closed = {(str(r["doctor_id"]), r["closed_on"]) for r in closures}
     taken: dict[tuple[str, str], int] = {}
     highest: dict[tuple[str, str], int] = {}
-    for row in (
-        client.table("appointments")
-        .select("doctor_id, visit_date, serial_no, status")
-        .in_("doctor_id", list(schedules))
-        .gte("visit_date", today.isoformat())
-        .lte("visit_date", last.isoformat())
-        .execute()
-        .data
-        or []
-    ):
+    for row in booked:
         key = (str(row["doctor_id"]), row["visit_date"])
         highest[key] = max(highest.get(key, 0), row.get("serial_no") or 0)
         if row["status"] != AppointmentStatus.CANCELLED.value:
@@ -354,13 +358,17 @@ def serial_days(doctor_ids: list[str], days_ahead: int | None = None) -> dict[st
 
 def public_serial_days(doctor_id: str) -> list[SerialDay]:
     """The days patients can take a serial with an approved, bookable doctor."""
-    rows = (
-        _get_client()
-        .table("doctor_profiles")
-        .select("id, verification_status, listing_source")
-        .eq("id", doctor_id)
-        .execute()
-        .data
+    # The days load while the doctor is checked; nothing is returned unless the check passes
+    rows, days = together(
+        lambda: (
+            _get_client()
+            .table("doctor_profiles")
+            .select("id, verification_status, listing_source")
+            .eq("id", doctor_id)
+            .execute()
+            .data
+        ),
+        lambda: serial_days([doctor_id]),
     )
     if not rows or rows[0]["verification_status"] != VerificationStatus.APPROVED.value:
         raise HTTPException(
@@ -368,7 +376,8 @@ def public_serial_days(doctor_id: str) -> list[SerialDay]:
         )
     if rows[0].get("listing_source") == "directory":
         return []
-    return serial_days([doctor_id]).get(doctor_id, [])
+    found: list[SerialDay] = days.get(doctor_id, [])
+    return found
 
 
 # ------------------------------------------------------------------------------
@@ -441,9 +450,8 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
     doc_ids = list({str(a["doctor_id"]) for a in raw_appointments if a.get("doctor_id")})
     patient_ids = list({str(a["patient_id"]) for a in raw_appointments if a.get("patient_id")})
 
-    doctors_map: dict[str, AppointmentDoctorInfo] = {}
-    if doc_ids:
-        docs_res = (
+    doctor_rows, patient_rows, payments, days = together(
+        lambda: (
             client.table("doctor_profiles")
             .select(
                 "id, user_id, consultation_fee, clinic_name, city, listed_name, profiles(full_name), "
@@ -451,8 +459,33 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
             )
             .in_("id", doc_ids)
             .execute()
-        )
-        for d in docs_res.data or []:
+            .data
+            if doc_ids
+            else []
+        ),
+        lambda: (
+            client.table("profiles")
+            .select("id, full_name, phone")
+            .in_("id", patient_ids)
+            .execute()
+            .data
+            if patient_ids
+            else []
+        ),
+        lambda: deposits_for([str(a["id"]) for a in raw_appointments]),
+        lambda: day_states(
+            client,
+            {
+                (str(a["doctor_id"]), a["visit_date"])
+                for a in raw_appointments
+                if a.get("visit_date")
+            },
+        ),
+    )
+
+    doctors_map: dict[str, AppointmentDoctorInfo] = {}
+    if doc_ids:
+        for d in doctor_rows or []:
             d_id = str(d["id"])
             p_info = d.get("profiles") or {}
             specs = [
@@ -475,10 +508,7 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
 
     patients_map: dict[str, AppointmentPatientInfo] = {}
     if patient_ids:
-        patients_res = (
-            client.table("profiles").select("id, full_name, phone").in_("id", patient_ids).execute()
-        )
-        for p in patients_res.data or []:
+        for p in patient_rows or []:
             p_id = str(p["id"])
             patients_map[p_id] = AppointmentPatientInfo(
                 id=p_id,
@@ -486,12 +516,6 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
                 phone=p.get("phone"),
                 email=None,
             )
-
-    payments = deposits_for([str(a["id"]) for a in raw_appointments])
-    days = day_states(
-        client,
-        {(str(a["doctor_id"]), a["visit_date"]) for a in raw_appointments if a.get("visit_date")},
-    )
 
     results: list[AppointmentResponse] = []
     for row in raw_appointments:

@@ -124,6 +124,10 @@ class Settings(BaseSettings):
 
     # Longest a single Supabase database or Storage call can take
     SUPABASE_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0)
+    # How long a checked sign-in token and a loaded profile are remembered. 0 turns it off
+    TOKEN_CACHE_SECONDS: float = Field(default=60.0, ge=0)
+    PROFILE_CACHE_SECONDS: float = Field(default=15.0, ge=0)
+    HOLD_RELEASE_EVERY_SECONDS: float = Field(default=30.0, ge=0)
 
     # CORS
     BACKEND_CORS_ORIGINS: list[str] = [

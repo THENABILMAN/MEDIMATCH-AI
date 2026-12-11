@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.core.cache import forgets_profiles
 from app.core.config import settings
 from app.core.supabase import get_supabase_admin_client
 from app.models.enums import AppointmentStatus, UserRole
@@ -84,6 +85,7 @@ def _has_upcoming_appointment(client: Any, user_id: str) -> bool:
     return bool(res.data)
 
 
+@forgets_profiles
 def anonymize_patient_account(user_id: str, role: UserRole) -> dict[str, Any]:
     """Closes a patient account while keeping doctors' appointment records intact.
 

@@ -5,6 +5,8 @@ import httpx
 from fastapi import HTTPException, status
 from supabase_auth.errors import AuthRetryableError
 
+from app.core.cache import cached_token, remember_token
+from app.core.config import settings
 from app.core.supabase import get_supabase_client
 
 logger = logging.getLogger(__name__)
@@ -25,6 +27,12 @@ def verify_supabase_token(token: str) -> dict[str, Any]:
 
     # Clean bearer prefix if accidentally passed
     token = token.replace("Bearer ", "").strip()
+
+    # A token Supabase confirmed a moment ago is still good. Signing out ends the session in the
+    # browser at once; here it lasts at most TOKEN_CACHE_SECONDS, and never past the token's expiry
+    known = cached_token(token)
+    if known is not None:
+        return known
 
     supabase = get_supabase_client()
     if not supabase:
@@ -53,9 +61,25 @@ def verify_supabase_token(token: str) -> dict[str, Any]:
         )
 
     u = user_response.user
-    return {
+    payload = {
         "sub": str(u.id),
         "email": u.email,
         "user_metadata": u.user_metadata or {},
         "app_metadata": u.app_metadata or {},
     }
+    remember_token(token, payload, min(settings.TOKEN_CACHE_SECONDS, _seconds_left(token)))
+    return payload
+
+
+def _seconds_left(token: str) -> float:
+    """Seconds until the token expires, read from its claims. Supabase already checked the signature."""
+    import base64
+    import json
+    import time
+
+    try:
+        part = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        return max(0.0, float(claims["exp"]) - time.time())
+    except Exception:
+        return 0.0

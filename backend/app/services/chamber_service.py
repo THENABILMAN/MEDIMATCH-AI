@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import HTTPException, status
 
 from app.core.config import settings
+from app.core.parallel import together
 from app.core.supabase import get_supabase_admin_client
 from app.models.enums import UserRole
 from app.schemas.appointment import AppointmentResponse
@@ -75,38 +76,43 @@ def _appointment(client: Any, appointment_id: str) -> dict[str, Any]:
 
 def board(user: UserMeResponse, doctor_id: str, day: date) -> DayBoard:
     """Everything the desk needs for one day: status, order, names, phones and turns."""
-    ensure_runs(user, doctor_id)
     client = _admin()
-    schedule = (
-        client.table("chamber_schedules")
-        .select("start_time, max_serials, minutes_per_patient")
-        .eq("doctor_id", doctor_id)
-        .eq("weekday", weekday_of(day))
-        .execute()
-        .data
+    key = (doctor_id, day.isoformat())
+    # Everything loads while the caller is checked; nothing is returned unless the check passes
+    _, schedule, closures, rows, states = together(
+        lambda: ensure_runs(user, doctor_id),
+        lambda: (
+            client.table("chamber_schedules")
+            .select("start_time, max_serials, minutes_per_patient")
+            .eq("doctor_id", doctor_id)
+            .eq("weekday", weekday_of(day))
+            .execute()
+            .data
+        ),
+        lambda: (
+            client.table("chamber_closures")
+            .select("closed_on")
+            .eq("doctor_id", doctor_id)
+            .eq("closed_on", day.isoformat())
+            .execute()
+            .data
+        ),
+        lambda: (
+            client.table("appointments")
+            .select("id, patient_id, status, serial_no, queue_position, session_start")
+            .eq("doctor_id", doctor_id)
+            .eq("visit_date", day.isoformat())
+            .neq("status", "cancelled")
+            .execute()
+            .data
+            or []
+        ),
+        lambda: day_states(client, {key}),
     )
-    closed = bool(
-        client.table("chamber_closures")
-        .select("closed_on")
-        .eq("doctor_id", doctor_id)
-        .eq("closed_on", day.isoformat())
-        .execute()
-        .data
-    )
-    rows = (
-        client.table("appointments")
-        .select("id, patient_id, status, serial_no, queue_position, session_start")
-        .eq("doctor_id", doctor_id)
-        .eq("visit_date", day.isoformat())
-        .neq("status", "cancelled")
-        .execute()
-        .data
-        or []
-    )
-    state = day_states(client, {(doctor_id, day.isoformat())}).get((doctor_id, day.isoformat()))
-    patients = {
-        str(p["id"]): p
-        for p in (
+    closed = bool(closures)
+    state = states.get(key)
+    patient_rows, payment_rows = together(
+        lambda: (
             client.table("profiles")
             .select("id, full_name, phone")
             .in_("id", list({str(r["patient_id"]) for r in rows}))
@@ -114,12 +120,8 @@ def board(user: UserMeResponse, doctor_id: str, day: date) -> DayBoard:
             .data
             if rows
             else []
-        )
-        or []
-    }
-    checked = {
-        str(p["appointment_id"])
-        for p in (
+        ),
+        lambda: (
             client.table("payments")
             .select("appointment_id")
             .in_("appointment_id", [str(r["id"]) for r in rows])
@@ -128,9 +130,10 @@ def board(user: UserMeResponse, doctor_id: str, day: date) -> DayBoard:
             .data
             if rows
             else []
-        )
-        or []
-    }
+        ),
+    )
+    patients = {str(p["id"]): p for p in patient_rows or []}
+    checked = {str(p["appointment_id"]) for p in payment_rows or []}
 
     # Waiting serials in call order first, then the ones already seen or marked
     def order(row: dict[str, Any]) -> tuple[int, int]:
@@ -160,7 +163,7 @@ def board(user: UserMeResponse, doctor_id: str, day: date) -> DayBoard:
         day=day,
         sits=bool(schedule),
         closed=closed,
-        status=state.status if state else "not_started",  # type: ignore[arg-type]
+        status=state.status if state else "not_started",
         back_at=state.back_at if state else None,
         delay_minutes=state.delay_minutes if state else 0,
         note=state.note if state else None,

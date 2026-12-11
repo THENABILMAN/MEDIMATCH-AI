@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.core.cache import forgets_profiles
 from app.core.supabase import contains_pattern, get_supabase_admin_client, get_supabase_client
 from app.models.enums import VerificationStatus
 from app.schemas.doctor import (
@@ -141,6 +142,7 @@ def list_doctors_for_admin(
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
+@forgets_profiles
 def approve_doctor(doctor_id: str, admin_id: str) -> dict[str, Any]:
     """Approve a doctor's verification status, log audit, and notify event hook."""
     admin_client = get_supabase_admin_client()
@@ -185,6 +187,7 @@ def approve_doctor(doctor_id: str, admin_id: str) -> dict[str, Any]:
     }
 
 
+@forgets_profiles
 def reject_doctor(doctor_id: str, admin_id: str, reason: str) -> dict[str, Any]:
     """Reject a doctor's verification with a mandatory reason."""
     if not reason or not reason.strip():
@@ -238,6 +241,7 @@ def reject_doctor(doctor_id: str, admin_id: str, reason: str) -> dict[str, Any]:
     }
 
 
+@forgets_profiles
 def suspend_doctor(doctor_id: str, admin_id: str, reason: str) -> dict[str, Any]:
     """Suspend a doctor's profile, log audit, and notify event hook."""
     if not reason or not reason.strip():
@@ -402,6 +406,7 @@ def list_specialties() -> list[SpecialtyRead]:
     ]
 
 
+@forgets_profiles
 def update_specialty(specialty_id: str, payload: SpecialtyUpdate, admin_id: str) -> SpecialtyRead:
     admin_client = get_supabase_admin_client()
     if not admin_client:
@@ -442,6 +447,7 @@ def update_specialty(specialty_id: str, payload: SpecialtyUpdate, admin_id: str)
     return SpecialtyRead(id=str(row["id"]), name=row["name"], description=row.get("description"))
 
 
+@forgets_profiles
 def delete_specialty(specialty_id: str, admin_id: str) -> dict[str, Any]:
     admin_client = get_supabase_admin_client()
     if not admin_client:

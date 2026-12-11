@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import HTTPException, status
 from postgrest import SyncPostgrestClient
 
+from app.core.cache import forgets_profiles
 from app.core.supabase import (
     any_contains_filter,
     contains_pattern,
@@ -95,6 +96,7 @@ def get_doctor_profile_by_user_id(user_id: str) -> DoctorProfileRead:
     )
 
 
+@forgets_profiles
 def upsert_doctor_profile(user_id: str, payload: DoctorProfileCreateOrUpdate) -> DoctorProfileRead:
     """Create or update a doctor profile.
 

@@ -124,6 +124,7 @@ def test_an_exact_specialty_name_wins_over_a_fragment():
 def test_unknown_specialty_returns_an_empty_page(monkeypatch):
     client = fake_client({"specialties": [{"id": "s1", "name": "Neurology"}]})
     monkeypatch.setattr(doctor_service, "get_supabase_admin_client", lambda: client)
+    monkeypatch.setattr(doctor_service, "get_supabase_client", lambda: client)
 
     result = doctor_service.search_public_doctors(specialty="Dermatology")
 

@@ -4,6 +4,8 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.core.cache import cached_profile, forgets_profiles, remember_profile
+from app.core.config import settings
 from app.core.supabase import get_supabase_admin_client
 from app.models.enums import UserRole, VerificationStatus
 from app.schemas.profile import DoctorProfileRead, ProfileUpdate, UserMeResponse
@@ -14,6 +16,16 @@ logger = logging.getLogger(__name__)
 
 
 def get_user_profile(user_id: str, email: str | None = None) -> UserMeResponse:
+    """The user's profile, remembered for a few seconds. See app/core/cache.py."""
+    known = cached_profile(user_id)
+    if known is not None and known.email == email:
+        return known.model_copy(deep=True)
+    profile = _load_user_profile(user_id, email)
+    remember_profile(user_id, profile, settings.PROFILE_CACHE_SECONDS)
+    return profile.model_copy(deep=True)
+
+
+def _load_user_profile(user_id: str, email: str | None = None) -> UserMeResponse:
     """Fetch complete user profile, including doctor details if applicable."""
     client = get_supabase_admin_client()
     if not client:
@@ -86,6 +98,7 @@ def _require_not_suspended(doctor: DoctorProfileRead) -> None:
         )
 
 
+@forgets_profiles
 def update_user_profile(
     user_id: str, payload: ProfileUpdate, email: str | None = None
 ) -> UserMeResponse:

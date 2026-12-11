@@ -4,6 +4,7 @@ People send money to MediMatch's number and paste the transaction ID. An admin c
 the money received, then verifies or rejects it. Every change runs in a locked database function.
 """
 
+import time
 from typing import Any, Literal
 
 from fastapi import HTTPException, status
@@ -57,8 +58,20 @@ def call(function: str, params: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+_last_release = 0.0
+
+
 def release_expired_holds() -> None:
-    """Frees times whose deposit never arrived. Cheap, and safe to call often."""
+    """Frees serials whose deposit never arrived, at most every few seconds.
+
+    A hold lasts half an hour, so freeing it a few seconds late changes nothing, and taking a
+    serial frees expired holds itself inside its lock. Reads no longer pay a trip each time.
+    """
+    global _last_release
+    now = time.monotonic()
+    if now - _last_release < settings.HOLD_RELEASE_EVERY_SECONDS:
+        return
+    _last_release = now
     _client().rpc("release_expired_holds", {}).execute()
 
 

@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Any
 
+import httpx
 from postgrest import SyncPostgrestClient
 from supabase import ClientOptions, create_client
 
@@ -56,13 +57,31 @@ def create_auth_client() -> Any:
     return create_client(settings.SUPABASE_URL, settings.SUPABASE_ANON_KEY)
 
 
+@lru_cache
+def _shared_http() -> httpx.Client:
+    """One pool of open connections to the database for every signed-in request.
+
+    A new client for each request paid a fresh TLS handshake, several round trips to a database
+    about 300 ms away. Each request still sends its own caller's token in its own headers.
+    """
+    return httpx.Client(
+        base_url=f"{settings.SUPABASE_URL}/rest/v1",
+        timeout=settings.SUPABASE_TIMEOUT_SECONDS,
+        limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
+        http2=False,
+    )
+
+
 def create_user_client(token: str) -> Any:
     """A database client acting as the caller, so their RLS policies apply. Close after use."""
-    return SyncPostgrestClient(
+    client = SyncPostgrestClient(
         f"{settings.SUPABASE_URL}/rest/v1",
         headers={"apikey": settings.SUPABASE_ANON_KEY, "Authorization": f"Bearer {token}"},
-        timeout=settings.SUPABASE_TIMEOUT_SECONDS,
+        http_client=_shared_http(),
     )
+    # Closing this client must not close the shared pool
+    client._owns_session = False
+    return client
 
 
 @lru_cache

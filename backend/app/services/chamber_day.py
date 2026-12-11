@@ -9,6 +9,8 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from app.core.parallel import together
+
 DHAKA = ZoneInfo("Asia/Dhaka")
 WAITING = ("pending_payment", "booked")
 STATUSES = ("not_started", "in_chamber", "on_break", "away", "done")
@@ -104,37 +106,39 @@ def day_states(client: Any, keys: set[tuple[str, str]]) -> dict[tuple[str, str],
     doctors = sorted({doctor for doctor, _ in keys})
     days = sorted({day for _, day in keys})
 
+    appointments, day_rows, plans = together(
+        lambda: (
+            client.table("appointments")
+            .select("id, doctor_id, visit_date, serial_no, queue_position, status, session_start")
+            .in_("doctor_id", doctors)
+            .in_("visit_date", days)
+            .execute()
+            .data
+            or []
+        ),
+        lambda: (
+            client.table("chamber_days")
+            .select("doctor_id, day, status, back_at, delay_minutes, note")
+            .in_("doctor_id", doctors)
+            .in_("day", days)
+            .execute()
+            .data
+            or []
+        ),
+        lambda: (
+            client.table("chamber_schedules")
+            .select("doctor_id, weekday, start_time, minutes_per_patient")
+            .in_("doctor_id", doctors)
+            .execute()
+            .data
+            or []
+        ),
+    )
     rows: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for row in (
-        client.table("appointments")
-        .select("id, doctor_id, visit_date, serial_no, queue_position, status, session_start")
-        .in_("doctor_id", doctors)
-        .in_("visit_date", days)
-        .execute()
-        .data
-        or []
-    ):
+    for row in appointments:
         rows.setdefault((str(row["doctor_id"]), row["visit_date"]), []).append(row)
-
-    states = {
-        (str(r["doctor_id"]), r["day"]): r
-        for r in client.table("chamber_days")
-        .select("doctor_id, day, status, back_at, delay_minutes, note")
-        .in_("doctor_id", doctors)
-        .in_("day", days)
-        .execute()
-        .data
-        or []
-    }
-    schedules = {
-        (str(r["doctor_id"]), r["weekday"]): r
-        for r in client.table("chamber_schedules")
-        .select("doctor_id, weekday, start_time, minutes_per_patient")
-        .in_("doctor_id", doctors)
-        .execute()
-        .data
-        or []
-    }
+    states = {(str(r["doctor_id"]), r["day"]): r for r in day_rows}
+    schedules = {(str(r["doctor_id"]), r["weekday"]): r for r in plans}
 
     found: dict[tuple[str, str], DayState] = {}
     for key in keys:

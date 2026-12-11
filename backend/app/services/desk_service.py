@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import HTTPException, status
 from postgrest import SyncPostgrestClient
 
+from app.core.parallel import together
 from app.core.supabase import get_supabase_admin_client
 from app.models.enums import UserRole
 from app.schemas.chamber import DeskMessage, DeskThread
@@ -152,20 +153,23 @@ def _to_threads(client: Any, rows: list[dict[str, Any]], side: str) -> list[Desk
     if not rows:
         return []
     ids = [str(r["id"]) for r in rows]
+    recent, doctors, patients = together(
+        lambda: (
+            client.table("desk_messages")
+            .select("thread_id, sender_role, body, created_at")
+            .in_("thread_id", ids)
+            .order("created_at", desc=True)
+            .limit(len(ids) * 20)
+            .execute()
+            .data
+            or []
+        ),
+        lambda: _doctor_names(client, {str(r["doctor_id"]) for r in rows}),
+        lambda: _names(client, {str(r["patient_id"]) for r in rows}),
+    )
     latest: dict[str, dict[str, Any]] = {}
-    for message in (
-        client.table("desk_messages")
-        .select("thread_id, sender_role, body, created_at")
-        .in_("thread_id", ids)
-        .order("created_at", desc=True)
-        .limit(len(ids) * 20)
-        .execute()
-        .data
-        or []
-    ):
+    for message in recent:
         latest.setdefault(str(message["thread_id"]), message)
-    doctors = _doctor_names(client, {str(r["doctor_id"]) for r in rows})
-    patients = _names(client, {str(r["patient_id"]) for r in rows})
 
     threads = []
     for row in rows:
@@ -205,22 +209,24 @@ def patient_threads(user: UserMeResponse, db: SyncPostgrestClient) -> list[DeskT
 
 def desk_threads(user: UserMeResponse, doctor_id: str, db: SyncPostgrestClient) -> list[DeskThread]:
     client = _admin()
-    side = _runs(client, user, doctor_id)
+    side, rows = together(
+        lambda: _runs(client, user, doctor_id),
+        lambda: (
+            db.table("desk_threads")
+            .select("*")
+            .eq("doctor_id", doctor_id)
+            .order("last_message_at", desc=True)
+            .limit(200)
+            .execute()
+            .data
+            or []
+        ),
+    )
     if not side:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="You do not run this chamber"
         )
-    rows = (
-        db.table("desk_threads")
-        .select("*")
-        .eq("doctor_id", doctor_id)
-        .order("last_message_at", desc=True)
-        .limit(200)
-        .execute()
-        .data
-        or []
-    )
-    return _to_threads(client, rows, "desk")  # type: ignore[arg-type]
+    return _to_threads(client, rows, "desk")
 
 
 def open_thread(user: UserMeResponse, doctor_id: str) -> DeskThread:
@@ -254,22 +260,31 @@ def messages(
 ) -> list[DeskMessage]:
     """The thread's messages, oldest first. Reading marks the other side's messages read."""
     client = _admin()
-    thread = _thread(client, thread_id)
-    side = _side(client, user, thread)
     query = client.table("desk_messages").select("*").eq("thread_id", thread_id)
     if after:
         query = query.gt("created_at", after.isoformat())
-    rows = query.order("created_at", desc=True).limit(MESSAGE_PAGE).execute().data or []
+    # The messages load while the caller is checked; nothing is returned unless the check passes
+    side, rows = together(
+        lambda: _side(client, user, _thread(client, thread_id)),
+        lambda: query.order("created_at", desc=True).limit(MESSAGE_PAGE).execute().data or [],
+    )
     rows.reverse()
 
-    # A doctor only reads, so it does not clear what the assistants still have to answer
-    if side != "doctor":
-        column = "patient_read_at" if side == "patient" else "desk_read_at"
-        client.table("desk_threads").update({column: datetime.now(UTC).isoformat()}).eq(
-            "id", thread_id
-        ).execute()
-
-    names = _names(client, {str(r["sender_id"]) for r in rows if r.get("sender_id")})
+    # A doctor only reads, so it does not clear what the assistants still have to answer.
+    # A poll that brings nothing new has nothing new to mark read.
+    mark_read = side != "doctor" and (rows or after is None)
+    column = "patient_read_at" if side == "patient" else "desk_read_at"
+    _, names = together(
+        lambda: (
+            client.table("desk_threads")
+            .update({column: datetime.now(UTC).isoformat()})
+            .eq("id", thread_id)
+            .execute()
+            if mark_read
+            else None
+        ),
+        lambda: _names(client, {str(r["sender_id"]) for r in rows if r.get("sender_id")}),
+    )
     return [
         DeskMessage(
             id=str(r["id"]),
