@@ -1,42 +1,83 @@
 # MediMatch AI
 
-MediMatch AI helps patients in Bangladesh find a verified doctor and book a time. A patient describes symptoms in their own words, an AI assistant asks a few questions, and the app shows suitable doctors with live schedules.
+MediMatch AI helps patients in Bangladesh find the right doctor and take a serial at their chamber. A patient tells Medi, the AI assistant, what is wrong in English, Bangla or Banglish. Medi asks one question at a time, says what is most likely wrong for a doctor to confirm, and shows doctors of the right specialty in the patient's city. The patient takes a serial number, pays a small deposit by bKash or Nagad, and can follow the chamber's queue live.
 
-The assistant never diagnoses or prescribes. Possible emergencies get a fixed alert to call 999.
+Medi never prescribes and never states a diagnosis as certain. Danger signs get a fixed alert to call 999 before any AI runs.
 
-## Status
+This is a university project. It is not a launched medical service.
 
-The backend and the patient, doctor and admin web portals work end to end. The Flutter app and production deployment are still to come. See [CLAUDE.md](CLAUDE.md) for details.
+## What it does
+
+**Patients**
+- Chat with Medi, which works out the most likely cause and the right specialty
+- Get a fixed 999 alert for emergencies, and a calm crisis message for self-harm
+- Search 7,537 doctors by specialty, city, fee and experience
+- Take a serial for a coming chamber day and see the estimated turn
+- Pay a 10% deposit by bKash or Nagad, checked by an admin
+- Follow "now serving", delays and breaks live, and message the chamber
+- Read prescriptions and advice from their doctor, and upload test reports
+
+**Doctors**
+- Set chamber days, opening time, most serials and minutes a patient
+- See each day's patients in serial order, mark them seen or not coming
+- Write records: diagnosis, medicines, tests, advice and a private note
+- Add chamber assistants by Gmail
+- Choose a fee per completed visit or a monthly subscription
+
+**Chamber assistants**
+- Set the doctor's status: in the chamber, on a break, away or done, with a delay and a note
+- Change the call order, move a patient to another day, close a day
+- Answer patients' messages. They never see records or payments
+
+**Admins**
+- Approve, reject or suspend doctors after checking their credentials
+- Check every deposit and doctor payment by its transaction ID
+- Manage specialties, prices and the audit log
+
+## How the assistant works
+
+Each message goes through three steps:
+
+1. **Rules first.** Emergency and self-harm patterns in English, Bangla and Banglish are checked by fixed rules in [emergency_patterns.json](backend/app/ai/data/emergency_patterns.json). A match returns a fixed message straight away, with no model call.
+2. **A hidden analysis.** The local model reads the conversation and estimates the likely condition, specialty, urgency and how sure it is.
+3. **Python decides, the model writes.** [routing.py](backend/app/ai/routing.py) decides whether to ask another question or search, and the model writes the reply in the patient's language.
+
+Names, phone numbers and emails are removed before any text reaches a model.
 
 ## Stack
 
 | Part | Technology |
 |---|---|
-| API | FastAPI, Python 3.12 |
-| Database and auth | Supabase (Postgres, Auth, Row-Level Security, Storage) |
-| Search | MongoDB vector search with `bge-m3` |
-| AI | LangGraph, with Gemma 4 E4B from Hugging Face, run locally by Ollama |
-| Web | React 19, TypeScript, Vite, Tailwind CSS v4, Radix |
+| API | FastAPI, Python 3.12, Pydantic v2 |
+| Database and sign in | Supabase: Postgres, Auth with Google, Row-Level Security, Storage |
+| Doctor search | MongoDB vector search, `bge-m3` embeddings |
+| AI | LangGraph with Gemma 4 E4B, run locally by Ollama |
+| Web | React 19, TypeScript, Vite, Tailwind CSS v4, TanStack Query |
+| Mobile | Flutter, for patients, doctors and assistants |
+
+Supabase Postgres holds every record. MongoDB is only a search index, so every doctor it finds is read again from Postgres before anyone sees it.
 
 ## Repository
 
 ```text
 backend/
-  app/            API routes, core settings, AI assistant, search, services
-  scripts/        Seed, reindex, evaluations, purge, end-to-end check
-  tests/          Pytest suite
+  app/            API routes, settings, security, AI assistant, search, services
+  scripts/        Seed, import, reindex, billing, purge, evaluations, end-to-end check
+  tests/          Pytest suite, run against local Supabase only
 web/              React app, with Vitest and Playwright tests
-supabase/         Migrations and local stack config
-docs/             Design, deployment, privacy, audit, security and eval reports
+mobile/           Flutter app, with tests on a fake server
+supabase/         23 SQL migrations and the local stack config
+docs/             Design, deployment, privacy, security, audit and evaluation reports
+start.ps1         Starts everything on Windows
 .env.example      Every backend setting
-CLAUDE.md         Project rules, commands, status and decisions
+CLAUDE.md         Project rules, every command, status and decisions
 ```
 
-## Run It Locally
+## Run it locally
 
-You need Python 3.12, Node, Docker, and Ollama.
+You need Python 3.12, Node 22, Docker and Ollama. The Flutter SDK is needed only for the mobile app.
 
-**1. Configure.** Copy the example files, then fill them in. Values for local Supabase come from `npx supabase@latest status`.
+**1. Settings.** Copy the example files and fill them in. Local Supabase values come from `npx supabase@latest status`.
 
 ```bash
 cp .env.example .env
@@ -50,7 +91,7 @@ python -m pip install -r backend/requirements-dev.txt
 cd web && npm install
 ```
 
-**3. Start the database and add demo data.**
+**3. Database and demo data.**
 
 ```bash
 npx supabase@latest start
@@ -58,7 +99,7 @@ npx supabase@latest db reset
 python backend/scripts/seed.py --with-logins
 ```
 
-`--with-logins` only works on a local database. It sets passwords for these accounts, and the development sign-in page has a button to fill in each one.
+`--with-logins` works only on a local database. It gives these accounts passwords, and the development sign-in page has a button for each.
 
 | Role | Email | Password |
 |---|---|---|
@@ -66,53 +107,65 @@ python backend/scripts/seed.py --with-logins
 | Doctor | `doctor@medimatch.test` | `Doctor123!Safe` |
 | Patient | `patient@medimatch.test` | `Patient123!Safe` |
 
-**4. Build the search index.**
+**4. Models and search index.**
 
 ```bash
 docker compose up -d mongo
 ollama pull hf.co/gpustack/bge-m3-GGUF:Q8_0
 ollama create medimatch -f backend/models/Modelfile
 python backend/scripts/reindex_all.py
-python backend/scripts/reindex_all.py
 ```
 
-**5. Start the API and the web app, in two terminals.**
+**5. API and website**, in two terminals.
 
 ```bash
 cd backend && python -m uvicorn app.main:app --reload --port 8000
 cd web && npm run dev
 ```
 
-The web app runs at `http://localhost:5173`, and the API docs at `http://localhost:8000/docs`.
+The website runs at `http://localhost:5173` and the API docs at `http://localhost:8000/docs`.
+
+On Windows, `start.bat` does steps 4 and 5 in one go, and also gives any partner doctor without one a weekly chamber plan. With `NGROK_DOMAIN` set in `.env`, it also serves the built site and the API on that public address.
+
+**Mobile app.**
+
+```bash
+cd mobile
+cp env.example.json env.json    # API_BASE_URL, SUPABASE_URL, SUPABASE_ANON_KEY
+flutter pub get
+flutter run --dart-define-from-file=env.json
+```
 
 To apply migrations to a hosted database, set `DATABASE_URL` and run `python backend/app/run_migrations.py`.
 
-## Test
+## Tests
 
 ```bash
-cd backend && python -m pytest tests -q   # Needs local Supabase, and refuses any other host
-cd web && npm test                        # Vitest
-cd web && npx playwright test             # Browser tests on a mocked API
+cd backend && python -m pytest tests -q    # Needs local Supabase, and refuses any other host
+cd web && npm test                         # Vitest
+cd web && npx playwright test              # Browser tests on a mocked API
+cd mobile && flutter test                  # Fake server, no backend needed
 ```
 
-`make check` runs the backend lint, types, tests and dependency audit. `CLAUDE.md` lists every other command.
+`make check` runs the backend lint, types, tests and dependency audit. GitHub Actions runs the backend and web checks on every push.
 
-## Project Rules
+## Project rules
 
-1. Supabase Postgres is the source of truth. MongoDB is only a search index, so doctor records are always re-read from Postgres.
-2. Service-role keys and MongoDB links stay on the backend.
-3. The assistant never diagnoses, prescribes, or says serious symptoms are harmless.
-4. Emergency detection runs on fixed rules first. The model can add an alert but never remove one.
-5. Only approved doctors can be found or booked.
-6. Every table with user data has Row-Level Security, and the API is the only writer.
-7. Names, phone numbers and emails are removed before text reaches an AI provider.
+1. Supabase Postgres is the only source of truth. MongoDB is a search index.
+2. Service-role keys and the MongoDB link stay on the backend, never in the web or mobile app.
+3. Medi says what is most likely wrong for a doctor to confirm, never as certain, and never prescribes.
+4. Emergency detection is rule-based and runs before the model.
+5. Only approved doctors are shown as verified or can be booked. Directory listings MediMatch has not checked are labelled "Not yet verified" and cannot be booked online.
+6. Every table with user data has Row-Level Security. Clients only read; the API is the only writer.
+7. No names, phone numbers or emails are sent to a model.
 
 ## Docs
 
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): configuration, migrations, Docker and scheduled jobs
-- [docs/PRIVACY.md](docs/PRIVACY.md): what is stored, and what third parties receive
-- [docs/SECURITY_REPORT.md](docs/SECURITY_REPORT.md): test results and known gaps
-- [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md): emergency detection and recommendation quality
-- [docs/AUDIT.md](docs/AUDIT.md): the backend audit, before the fixes
+- [CLAUDE.md](CLAUDE.md): every command, the status of each phase, and why each decision was made
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): settings, migrations, Docker and scheduled jobs
+- [docs/PRIVACY.md](docs/PRIVACY.md): what is stored and what leaves the server
+- [docs/SECURITY_REPORT.md](docs/SECURITY_REPORT.md): security tests and known gaps
+- [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md) and [docs/CONVERSATION_EVAL.md](docs/CONVERSATION_EVAL.md): how well emergency detection, recommendations and conversations were measured to work
+- [docs/AUDIT.md](docs/AUDIT.md): the backend audit before the fixes
 - [docs/DESIGN.md](docs/DESIGN.md) and [docs/UI_PRINCIPLES.md](docs/UI_PRINCIPLES.md): web design rules
-- [docs/UI_AUDIT.md](docs/UI_AUDIT.md) and [docs/UI_REVIEW.md](docs/UI_REVIEW.md): the web UI before and after the redesign
+- [mobile/README.md](mobile/README.md): the mobile app
