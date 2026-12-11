@@ -27,7 +27,9 @@ from app.api.v1 import (
     appointments,
     auth,
     billing,
+    chamber,
     chat,
+    desk,
     doctors,
     health,
     recommendations,
@@ -198,6 +200,9 @@ def create_app() -> FastAPI:
         chat.router,
         recommendations.router,
         records.router,
+        chamber.router,
+        chamber.assistant_router,
+        desk.router,
     ):
         application.include_router(router, responses=ERROR_RESPONSES)
 

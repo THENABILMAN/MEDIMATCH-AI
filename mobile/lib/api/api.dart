@@ -289,6 +289,76 @@ class Api {
     }
   }
 
+  // Chamber assistants
+
+  /// Links any invites a doctor sent to this account's Gmail. Returns the role afterwards.
+  Future<String> claimInvites() async => (await _send('POST', '/assistant/claim') as Json)['role'] as String;
+
+  Future<List<AssistedDoctor>> assistedDoctors() async => (await _send('GET', '/assistant/doctors') as List)
+      .map((item) => AssistedDoctor.fromJson(item as Json))
+      .toList();
+
+  Future<DayBoard> dayBoard(String doctorId, String day) async =>
+      DayBoard.fromJson(await _send('GET', '/chamber/$doctorId/days/$day') as Json);
+
+  /// Sets the doctor's status for the day. Waiting patients are told.
+  Future<DayBoard> setChamberStatus(
+    String doctorId,
+    String day, {
+    required String status,
+    DateTime? backAt,
+    int delayMinutes = 0,
+    String? note,
+  }) async =>
+      DayBoard.fromJson(await _send('PUT', '/chamber/$doctorId/days/$day/status', body: {
+        'status': status,
+        'back_at': backAt?.toUtc().toIso8601String(),
+        'delay_minutes': delayMinutes,
+        'note': (note == null || note.trim().isEmpty) ? null : note.trim(),
+      }) as Json);
+
+  Future<void> moveSerial(String appointmentId, String direction) =>
+      _send('POST', '/chamber/appointments/$appointmentId/move', body: {'direction': direction});
+
+  Future<void> rescheduleSerial(String appointmentId, String visitDate) =>
+      _send('POST', '/chamber/appointments/$appointmentId/reschedule', body: {'visit_date': visitDate});
+
+  /// complete, no-show or cancel, for the chamber
+  Future<void> chamberAction(String appointmentId, String action) =>
+      _send('POST', '/chamber/appointments/$appointmentId/$action');
+
+  Future<List<SerialDay>> chamberDays(String doctorId) async =>
+      (await _send('GET', '/chamber/$doctorId/serial-days') as List)
+          .map((item) => SerialDay.fromJson(item as Json))
+          .toList();
+
+  Future<void> closeChamberDay(String doctorId, String day, {String? reason}) => _send(
+      'POST', '/chamber/$doctorId/closures',
+      body: {'closed_on': day, if (reason != null && reason.isNotEmpty) 'reason': reason});
+
+  // Chat with the chamber
+
+  Future<List<DeskThread>> deskThreads() async => (await _send('GET', '/desk/threads') as List)
+      .map((item) => DeskThread.fromJson(item as Json))
+      .toList();
+
+  Future<int> deskUnread() async => (await _send('GET', '/desk/unread') as Json)['unread'] as int? ?? 0;
+
+  Future<DeskThread> openDeskThread(String doctorId) async =>
+      DeskThread.fromJson(await _send('POST', '/desk/threads', body: {'doctor_id': doctorId}) as Json);
+
+  Future<List<DeskThread>> deskInbox(String doctorId) async => (await _send('GET', '/desk/inbox/$doctorId') as List)
+      .map((item) => DeskThread.fromJson(item as Json))
+      .toList();
+
+  Future<List<DeskMessage>> deskMessages(String threadId) async =>
+      (await _send('GET', '/desk/threads/$threadId/messages') as List)
+          .map((item) => DeskMessage.fromJson(item as Json))
+          .toList();
+
+  Future<DeskMessage> sendDeskMessage(String threadId, String body) async =>
+      DeskMessage.fromJson(await _send('POST', '/desk/threads/$threadId/messages', body: {'body': body}) as Json);
+
   Future<List<PatientSummary>> myPatients() async => (await _send('GET', '/doctors/me/patients') as List)
       .map((item) => PatientSummary.fromJson(item as Json))
       .toList();

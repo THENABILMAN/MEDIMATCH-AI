@@ -19,6 +19,8 @@ export function appointmentTab(appointment: Appointment, now: number): Appointme
 /** Patients count from the doctor's current serial; null before the chamber opens. */
 export function patientsAhead(appointment: Appointment): number | null {
   if (!appointment.serial_no || !appointment.now_serving) return null
+  // The chamber may change the call order, so the server's count is the one to trust
+  if (typeof appointment.patients_ahead === 'number') return appointment.patients_ahead
   return Math.max(0, appointment.serial_no - appointment.now_serving)
 }
 

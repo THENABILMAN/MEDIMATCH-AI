@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
-import { useAppointments, useCancelAppointment, usePaymentInfo } from '../../api/hooks'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAppointments, useCancelAppointment, useOpenThread, usePaymentInfo } from '../../api/hooks'
 import {
   AppointmentPanel,
   appointmentTab,
@@ -10,6 +10,7 @@ import {
   type AppointmentTab,
 } from '../../components/domain/appointment-list'
 import { AppointmentRow } from '../../components/domain/appointment-row'
+import { ChamberStatusLine } from '../../components/domain/chamber-status'
 import { PaymentStatusLine } from '../../components/domain/payment-status'
 import { PageHeader } from '../../components/layout/page-header'
 import { Button } from '../../components/ui/button'
@@ -53,6 +54,8 @@ export default function MyAppointmentsPage() {
   const appointments = useAppointments()
   const cancel = useCancelAppointment()
   const info = usePaymentInfo()
+  const openThread = useOpenThread()
+  const navigate = useNavigate()
   const [cancelling, setCancelling] = useState<Appointment | null>(null)
   const [reason, setReason] = useState('')
   const [now] = useState(() => Date.now())
@@ -62,6 +65,16 @@ export default function MyAppointmentsPage() {
     () => (appointments.data ?? []).filter((item) => appointmentTab(item, now) === tab),
     [appointments.data, now, tab]
   )
+
+  // Only a doctor with an account has a chamber desk to write to
+  async function messageChamber(appointment: Appointment) {
+    try {
+      const thread = await openThread.mutateAsync(appointment.doctor_id)
+      navigate(`/messages/${thread.id}`)
+    } catch (error) {
+      toast(errorMessage(error, t), 'error')
+    }
+  }
 
   async function confirmCancel() {
     if (!cancelling) return
@@ -113,6 +126,7 @@ export default function MyAppointmentsPage() {
                   .join(' · ')}
                 note={
                   <>
+                    <ChamberStatusLine appointment={appointment} />
                     <NowServing appointment={appointment} />
                     <PaymentStatusLine appointment={appointment} />
                   </>
@@ -123,6 +137,16 @@ export default function MyAppointmentsPage() {
                       {appointment.status === 'pending_payment' && !appointment.payment && (
                         <Button asChild size="sm">
                           <Link to={`/appointments/${appointment.id}/pay`}>{t('payment.payDeposit')}</Link>
+                        </Button>
+                      )}
+                      {appointment.doctor?.has_desk && ['booked', 'pending_payment'].includes(appointment.status) && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={openThread.isPending && openThread.variables === appointment.doctor_id}
+                          onClick={() => void messageChamber(appointment)}
+                        >
+                          {t('desk.messageChamber')}
                         </Button>
                       )}
                       {appointment.payment?.status !== 'pending' && !chamberOpened(appointment, now) && (

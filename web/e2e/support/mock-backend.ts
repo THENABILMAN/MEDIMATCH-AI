@@ -9,6 +9,10 @@ import type {
   ChamberSchedule,
   Closure,
   ChatMessage,
+  AssistantRow,
+  DayBoard,
+  DeskMessage,
+  DeskThread,
   DoctorCredential,
   DoctorProfile,
   MedicalRecord,
@@ -161,6 +165,23 @@ export class MockBackend {
     return created
   }
 
+  assistants: AssistantRow[] = []
+  board: Omit<DayBoard, 'day'> = {
+    doctor_id: 'd0',
+    sits: true,
+    closed: false,
+    status: 'in_chamber',
+    back_at: null,
+    delay_minutes: 0,
+    note: null,
+    session_start: null,
+    minutes_per_patient: 10,
+    max_serials: 30,
+    now_serving: 1,
+    entries: [],
+  }
+  threads: DeskThread[] = []
+  deskMessages: DeskMessage[] = []
   charges: AdminBillingCharge[] = []
   chips: { label: string }[] = []
   turn = 0
@@ -216,7 +237,34 @@ export class MockBackend {
     if (!options.empty && this.user.role === 'doctor') {
       this.appointments.push(this.take(this.mine, this.days.d0[1], USERS.patient, 'booked'))
     }
-    if (!options.empty && this.user.role !== 'admin') {
+    if (!options.empty) {
+      const names = ['Karim Uddin', 'Salma Begum', 'Rafi Hasan']
+      this.board.entries = names.map((patient_name, index) => ({
+        appointment_id: `q${index + 1}`,
+        serial_no: index + 1,
+        queue_position: index + 1,
+        status: 'booked',
+        patient_id: `pt${index + 1}`,
+        patient_name,
+        patient_phone: `+88017100000${index + 1}`,
+        turn: null,
+        ahead: index,
+        deposit_checked: true,
+      }))
+      this.assistants = [
+        { id: 'inv1', email: 'assistant@gmail.com', status: 'active', full_name: 'Rina Akter', invited_at: '2026-12-01T04:00:00Z', joined_at: '2026-12-01T05:00:00Z' },
+        { id: 'inv2', email: 'helper@gmail.com', status: 'invited', full_name: null, invited_at: '2026-12-05T04:00:00Z', joined_at: null },
+      ]
+      this.threads = [
+        { id: 't1', doctor_id: 'd0', doctor_name: USERS.doctor.full_name, patient_id: USERS.patient.id, patient_name: USERS.patient.full_name, last_message_at: '2026-12-10T09:00:00Z', last_message: 'Is the doctor in today?', unread: true },
+      ]
+      this.deskMessages = [
+        { id: 'm1', thread_id: 't1', sender_role: 'notice', sender_name: null, body: 'The doctor is running 20 minutes late.', created_at: '2026-12-10T08:30:00Z' },
+        { id: 'm2', thread_id: 't1', sender_role: 'patient', sender_name: USERS.patient.full_name, body: 'Is the doctor in today?', created_at: '2026-12-10T09:00:00Z' },
+      ]
+      for (const appointment of this.appointments) if (appointment.doctor) appointment.doctor.has_desk = true
+    }
+    if (!options.empty && this.user.role !== 'admin' && this.user.role !== 'assistant') {
       this.records.push(
         this.newRecord({
           id: 'r1',
@@ -270,6 +318,8 @@ export class MockBackend {
     if (path === '/me/conversations') return reply({ conversations_deleted: 1 })
     if (path === '/me') return reply({ message: 'closed' })
     if (path === '/specialties') return reply(this.specialties)
+    const desk = this.desk(path, method, body)
+    if (desk !== undefined) return reply(desk.body, desk.status)
 
     if (path === '/doctors/search') return reply(this.search(url))
     if (path === '/doctors/me/profile') {
@@ -506,6 +556,65 @@ export class MockBackend {
     return reply({ detail: `Unmocked ${method} ${path}` }, 501)
   }
 
+  /** The chamber desk: assistants, the day board and chat. Returns undefined for any other path. */
+  private desk(path: string, method: string, body: Record<string, string>): { body: unknown; status?: number } | undefined {
+    if (path === '/assistant/claim') return { body: { role: this.user.role, linked: 0 } }
+    if (path === '/assistant/doctors') {
+      return { body: [{ doctor_id: 'd0', full_name: USERS.doctor.full_name, clinic_name: this.mine.clinic_name, city: this.mine.city, specialties: ['Neurology'] }] }
+    }
+    if (path === '/doctors/me/assistants') {
+      if (method === 'POST') {
+        this.assistants.push({ id: `inv${this.assistants.length + 1}`, email: body.email, status: 'invited', full_name: null, invited_at: new Date().toISOString(), joined_at: null })
+        return { body: this.assistants, status: 201 }
+      }
+      return { body: this.assistants }
+    }
+    const removal = /^\/doctors\/me\/assistants\/(.+)$/.exec(path)
+    if (removal) {
+      this.assistants = this.assistants.filter((row) => row.id !== removal[1])
+      return { body: this.assistants }
+    }
+    const boardPath = /^\/chamber\/d0\/days\/([\d-]+)(\/status)?$/.exec(path)
+    if (boardPath) {
+      if (boardPath[2]) Object.assign(this.board, body)
+      return { body: { ...this.board, day: boardPath[1], session_start: `${boardPath[1]}T10:00:00Z` } }
+    }
+    if (path === '/chamber/d0/serial-days') return { body: this.days.d0 ?? [] }
+    if (path === '/chamber/d0/closures') return { body: [] }
+    const action = /^\/chamber\/appointments\/(.+)\/(move|reschedule|complete|no-show|cancel)$/.exec(path)
+    if (action) {
+      const index = this.board.entries.findIndex((entry) => entry.appointment_id === action[1])
+      const [entry] = this.board.entries.splice(index, 1)
+      if (action[2] === 'move') {
+        const to = body.direction === 'up' ? Math.max(0, index - 1) : body.direction === 'down' ? index + 1 : this.board.entries.length
+        this.board.entries.splice(to, 0, entry)
+        return { body: { ...this.board, day: dhakaToday() } }
+      }
+      if (action[2] === 'complete' || action[2] === 'no-show') {
+        this.board.entries.splice(index, 0, { ...entry, status: action[2] === 'complete' ? 'completed' : 'no_show' })
+      }
+      return { body: { id: action[1], status: 'booked' } }
+    }
+    if (path === '/desk/unread') return { body: { unread: this.threads.filter((thread) => thread.unread).length } }
+    if (path === '/desk/threads') {
+      if (method === 'POST') return { body: this.threads[0], status: 201 }
+      return { body: this.threads }
+    }
+    if (path === '/desk/inbox/d0') return { body: this.threads }
+    const thread = /^\/desk\/threads\/(.+)\/messages$/.exec(path)
+    if (thread) {
+      if (method === 'POST') {
+        const sender_role = this.user.role === 'patient' ? 'patient' : 'assistant'
+        const message: DeskMessage = { id: `m${this.deskMessages.length + 1}`, thread_id: thread[1], sender_role, sender_name: this.user.full_name, body: body.body, created_at: new Date().toISOString() }
+        this.deskMessages.push(message)
+        return { body: message, status: 201 }
+      }
+      for (const item of this.threads) if (item.id === thread[1]) item.unread = false
+      return { body: this.deskMessages.filter((message) => message.thread_id === thread[1]) }
+    }
+    return undefined
+  }
+
   private conversation() {
     return { id: 'conv-1', patient_id: this.user.id, title: 'Symptom Consultation', created_at: '2026-11-03T08:00:00Z' }
   }
@@ -555,6 +664,10 @@ export class MockBackend {
       recommendations,
     }
   }
+}
+
+function dhakaToday(): string {
+  return new Date(Date.now() + 6 * 3600000).toISOString().slice(0, 10)
 }
 
 /** Fails the test if a page makes any request that isn't handled locally or mocked. */

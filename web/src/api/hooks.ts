@@ -2,7 +2,10 @@ import { useMutation, useQuery, useQueries, useQueryClient } from '@tanstack/rea
 import type {
   AdminPaymentView,
   BillingPricing,
+  ChamberStatusUpdate,
   ChargeStatus,
+  Closure,
+  DeskMessage,
   DoctorProfileInput,
   DoctorSearchParams,
   PaymentSubmission,
@@ -190,8 +193,8 @@ export function useConversation(id: string | undefined) {
   })
 }
 
-export function useMyDoctorProfile() {
-  return useQuery({ queryKey: keys.myProfile, queryFn: api.doctors.getMyProfile })
+export function useMyDoctorProfile(enabled = true) {
+  return useQuery({ queryKey: keys.myProfile, queryFn: api.doctors.getMyProfile, enabled })
 }
 
 export function useUpdateDoctorProfile() {
@@ -398,5 +401,174 @@ export function usePaymentDecision() {
       return api.payments.refund(decision.id, decision.transactionId)
     },
     onSuccess: () => client.invalidateQueries({ queryKey: keys.adminPayments }),
+  })
+}
+
+/* Chamber assistants */
+
+export const deskKeys = {
+  assistants: ['assistants'] as const,
+  assistedDoctors: ['assistant', 'doctors'] as const,
+  board: (doctorId: string, day: string) => ['chamber', doctorId, 'board', day] as const,
+  chamber: (doctorId: string) => ['chamber', doctorId] as const,
+  serialDays: (doctorId: string) => ['chamber', doctorId, 'serial-days'] as const,
+  closures: (doctorId: string) => ['chamber', doctorId, 'closures'] as const,
+  threads: ['desk', 'threads'] as const,
+  unread: ['desk', 'unread'] as const,
+  inbox: (doctorId: string) => ['desk', 'inbox', doctorId] as const,
+  messages: (threadId: string) => ['desk', 'messages', threadId] as const,
+}
+
+// Chats and the day board refresh on their own every few seconds while open
+const LIVE_MS = 5000
+
+export function useMyAssistants() {
+  return useQuery({ queryKey: deskKeys.assistants, queryFn: api.assistants.list, staleTime: 0 })
+}
+
+export function useInviteAssistant() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.assistants.invite,
+    onSuccess: (rows) => client.setQueryData(deskKeys.assistants, rows),
+  })
+}
+
+export function useRemoveAssistant() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.assistants.remove,
+    onSuccess: (rows) => client.setQueryData(deskKeys.assistants, rows),
+  })
+}
+
+export function useAssistedDoctors(enabled = true) {
+  return useQuery({ queryKey: deskKeys.assistedDoctors, queryFn: api.assistants.doctors, enabled })
+}
+
+export function useDayBoard(doctorId: string | undefined, day: string) {
+  return useQuery({
+    queryKey: deskKeys.board(doctorId ?? '', day),
+    queryFn: () => api.chamber.board(doctorId ?? '', day),
+    enabled: Boolean(doctorId),
+    staleTime: 0,
+    refetchInterval: LIVE_MS * 3,
+  })
+}
+
+/** Anything done on a chamber refreshes its board, days and the inbox notices. */
+function useChamberMutation<T, R>(doctorId: string | undefined, mutationFn: (input: T) => Promise<R>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      if (doctorId) void client.invalidateQueries({ queryKey: deskKeys.chamber(doctorId) })
+      void client.invalidateQueries({ queryKey: ['desk'] })
+      void client.invalidateQueries({ queryKey: keys.appointments })
+    },
+  })
+}
+
+export function useSetChamberStatus(doctorId: string | undefined, day: string) {
+  return useChamberMutation(doctorId, (update: ChamberStatusUpdate) =>
+    api.chamber.setStatus(doctorId ?? '', day, update)
+  )
+}
+
+export function useMoveSerial(doctorId: string | undefined) {
+  return useChamberMutation(doctorId, ({ id, direction }: { id: string; direction: 'up' | 'down' | 'end' }) =>
+    api.chamber.move(id, direction)
+  )
+}
+
+export function useRescheduleSerial(doctorId: string | undefined) {
+  return useChamberMutation(doctorId, ({ id, visitDate }: { id: string; visitDate: string }) =>
+    api.chamber.reschedule(id, visitDate)
+  )
+}
+
+export function useChamberAction(doctorId: string | undefined) {
+  return useChamberMutation(doctorId, ({ id, action }: { id: string; action: 'complete' | 'noShow' | 'cancel' }) =>
+    api.chamber[action](id)
+  )
+}
+
+export function useChamberDays(doctorId: string | undefined) {
+  return useQuery({
+    queryKey: deskKeys.serialDays(doctorId ?? ''),
+    queryFn: () => api.chamber.serialDays(doctorId ?? ''),
+    enabled: Boolean(doctorId),
+    staleTime: 0,
+  })
+}
+
+export function useChamberClosures(doctorId: string | undefined) {
+  return useQuery({
+    queryKey: deskKeys.closures(doctorId ?? ''),
+    queryFn: () => api.chamber.closures(doctorId ?? ''),
+    enabled: Boolean(doctorId),
+  })
+}
+
+export function useChamberCloseDate(doctorId: string | undefined) {
+  return useChamberMutation(doctorId, (closure: Closure) => api.chamber.closeDate(doctorId ?? '', closure))
+}
+
+export function useChamberReopenDate(doctorId: string | undefined) {
+  return useChamberMutation(doctorId, (day: string) => api.chamber.reopenDate(doctorId ?? '', day))
+}
+
+/* Chat with the chamber */
+
+export function useDeskThreads(enabled = true) {
+  return useQuery({ queryKey: deskKeys.threads, queryFn: api.desk.threads, enabled, refetchInterval: LIVE_MS * 3 })
+}
+
+export function useDeskUnread(enabled: boolean) {
+  return useQuery({ queryKey: deskKeys.unread, queryFn: api.desk.unread, enabled, refetchInterval: 30 * 1000 })
+}
+
+export function useDeskInbox(doctorId: string | undefined) {
+  return useQuery({
+    queryKey: deskKeys.inbox(doctorId ?? ''),
+    queryFn: () => api.desk.inbox(doctorId ?? ''),
+    enabled: Boolean(doctorId),
+    refetchInterval: LIVE_MS * 2,
+  })
+}
+
+export function useOpenThread() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.desk.open,
+    onSuccess: () => client.invalidateQueries({ queryKey: deskKeys.threads }),
+  })
+}
+
+export function useDeskMessages(threadId: string | undefined) {
+  const client = useQueryClient()
+  return useQuery({
+    queryKey: deskKeys.messages(threadId ?? ''),
+    enabled: Boolean(threadId),
+    staleTime: 0,
+    refetchInterval: LIVE_MS,
+    queryFn: async () => {
+      const messages = await api.desk.messages(threadId ?? '')
+      // Opening a chat marks it read
+      void client.invalidateQueries({ queryKey: deskKeys.unread })
+      return messages
+    },
+  })
+}
+
+export function useSendDeskMessage(threadId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: string) => api.desk.send(threadId, body),
+    onSuccess: (message) => {
+      client.setQueryData<DeskMessage[]>(deskKeys.messages(threadId), (old) => [...(old ?? []), message])
+      void client.invalidateQueries({ queryKey: ['desk', 'inbox'] })
+      void client.invalidateQueries({ queryKey: deskKeys.threads })
+    },
   })
 }

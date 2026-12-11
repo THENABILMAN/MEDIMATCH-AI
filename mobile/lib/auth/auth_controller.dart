@@ -60,6 +60,16 @@ class AuthController extends ChangeNotifier {
           _notice = error.message;
         }
       }
+      // A doctor may have invited this Gmail as a chamber assistant
+      if (me.role == 'patient' || me.role == 'assistant') {
+        try {
+          final role = await Api.instance.claimInvites();
+          if (role != me.role) me = await Api.instance.me();
+        } on ApiError catch (error) {
+          // Only a refusal is worth saying, such as a Gmail with a patient history
+          if (error.status == 409) _notice = error.message;
+        }
+      }
       _profile = me;
       _error = null;
     } on ApiError catch (error) {

@@ -6,14 +6,20 @@ import type {
   AdminDoctor,
   AdminPatient,
   Appointment,
+  AssistantRow,
+  AssistedDoctor,
   AuditLog,
   BillingPlan,
   BillingPricing,
   ChamberSchedule,
+  ChamberStatusUpdate,
   Closure,
   ChargeStatus,
   ChatReply,
   Conversation,
+  DayBoard,
+  DeskMessage,
+  DeskThread,
   ConversationDetail,
   DoctorCredential,
   DoctorProfile,
@@ -34,6 +40,7 @@ import type {
   Specialty,
   TableParams,
   UserProfile,
+  UserRole,
   VerificationEvent,
   VerificationStatus,
 } from '../types'
@@ -194,6 +201,44 @@ export const api = {
     reportUrl: (reportId: string) => request<{ url: string }>(`/records/reports/${reportId}/url`),
     patients: () => request<PatientSummary[]>('/doctors/me/patients'),
     patient: (id: string) => request<PatientDetail>(`/doctors/me/patients/${id}`),
+  },
+
+  assistants: {
+    list: () => request<AssistantRow[]>('/doctors/me/assistants'),
+    invite: (email: string) => request<AssistantRow[]>('/doctors/me/assistants', json('POST', { email })),
+    remove: (id: string) => request<AssistantRow[]>(`/doctors/me/assistants/${id}`, json('DELETE')),
+    claim: () => request<{ role: UserRole; linked: number }>('/assistant/claim', json('POST')),
+    doctors: () => request<AssistedDoctor[]>('/assistant/doctors'),
+  },
+
+  chamber: {
+    board: (doctorId: string, day: string) => request<DayBoard>(`/chamber/${doctorId}/days/${day}`),
+    setStatus: (doctorId: string, day: string, update: ChamberStatusUpdate) =>
+      request<DayBoard>(`/chamber/${doctorId}/days/${day}/status`, json('PUT', update)),
+    serialDays: (doctorId: string) => request<SerialDay[]>(`/chamber/${doctorId}/serial-days`),
+    closures: (doctorId: string) => request<Closure[]>(`/chamber/${doctorId}/closures`),
+    closeDate: (doctorId: string, closure: Closure) =>
+      request<Closure[]>(`/chamber/${doctorId}/closures`, json('POST', closure)),
+    reopenDate: (doctorId: string, day: string) =>
+      request<Closure[]>(`/chamber/${doctorId}/closures/${day}`, json('DELETE')),
+    move: (appointmentId: string, direction: 'up' | 'down' | 'end') =>
+      request<DayBoard>(`/chamber/appointments/${appointmentId}/move`, json('POST', { direction })),
+    reschedule: (appointmentId: string, visitDate: string) =>
+      request<Appointment>(`/chamber/appointments/${appointmentId}/reschedule`, json('POST', { visit_date: visitDate })),
+    complete: (appointmentId: string) => request<Appointment>(`/chamber/appointments/${appointmentId}/complete`, json('POST')),
+    noShow: (appointmentId: string) => request<Appointment>(`/chamber/appointments/${appointmentId}/no-show`, json('POST')),
+    cancel: (appointmentId: string) => request<Appointment>(`/chamber/appointments/${appointmentId}/cancel`, json('POST')),
+  },
+
+  desk: {
+    threads: () => request<DeskThread[]>('/desk/threads'),
+    unread: () => request<{ unread: number }>('/desk/unread'),
+    open: (doctorId: string) => request<DeskThread>('/desk/threads', json('POST', { doctor_id: doctorId })),
+    inbox: (doctorId: string) => request<DeskThread[]>(`/desk/inbox/${doctorId}`),
+    messages: (threadId: string, after?: string) =>
+      request<DeskMessage[]>(`/desk/threads/${threadId}/messages${query({ after })}`),
+    send: (threadId: string, body: string) =>
+      request<DeskMessage>(`/desk/threads/${threadId}/messages`, json('POST', { body })),
   },
 
   payments: {

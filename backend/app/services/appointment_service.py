@@ -27,6 +27,7 @@ from app.schemas.appointment import (
     SerialDay,
 )
 from app.services.audit_service import log_audit_event
+from app.services.chamber_day import day_states
 from app.services.doctor_service import get_doctor_profile_by_user_id
 from app.services.payment_service import deposits_for, release_expired_holds
 
@@ -163,12 +164,15 @@ WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday
 
 
 def list_my_closures(doctor_user_id: str) -> list[Closure]:
-    doctor = get_doctor_profile_by_user_id(doctor_user_id)
+    return closures_for(str(get_doctor_profile_by_user_id(doctor_user_id).id))
+
+
+def closures_for(doctor_id: str) -> list[Closure]:
     rows = (
         _get_client()
         .table("chamber_closures")
         .select("closed_on, reason")
-        .eq("doctor_id", str(doctor.id))
+        .eq("doctor_id", doctor_id)
         .gte("closed_on", dhaka_today().isoformat())
         .order("closed_on")
         .execute()
@@ -178,17 +182,21 @@ def list_my_closures(doctor_user_id: str) -> list[Closure]:
     return [Closure(closed_on=r["closed_on"], reason=r.get("reason")) for r in rows]
 
 
-def close_date(doctor_user_id: str, closure: ClosureCreate) -> list[Closure]:
-    """Closes one date. Everyone with a serial that day is cancelled and refunded in full."""
-    doctor = get_doctor_profile_by_user_id(doctor_user_id)
-    doctor_id = str(doctor.id)
+def close_date(
+    doctor_user_id: str, closure: ClosureCreate, doctor_id: str | None = None
+) -> list[Closure]:
+    """Closes one date. Everyone with a serial that day is cancelled and refunded in full.
+
+    An assistant passes the doctor's id, which the caller has already checked.
+    """
+    doctor_id = doctor_id or str(get_doctor_profile_by_user_id(doctor_user_id).id)
     client = _get_client()
     if closure.closed_on < dhaka_today():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That date has passed")
 
     affected = (
         client.table("appointments")
-        .select("id")
+        .select("id, patient_id")
         .eq("doctor_id", doctor_id)
         .eq("visit_date", closure.closed_on.isoformat())
         .in_("status", list(ACTIVE))
@@ -238,15 +246,28 @@ def close_date(doctor_user_id: str, closure: ClosureCreate) -> list[Closure]:
         target_id=doctor_id,
         metadata={"closed_on": closure.closed_on.isoformat(), "cancelled": len(affected)},
     )
-    return list_my_closures(doctor_user_id)
+    if affected:
+        from app.services.desk_service import post_notice
+
+        reason = f" ({closure.reason})" if closure.reason else ""
+        for patient_id in {str(a["patient_id"]) for a in affected}:
+            post_notice(
+                doctor_id,
+                patient_id,
+                f"The chamber is closed on {closure.closed_on.strftime('%a %d %b')}{reason}. "
+                "Your serial was cancelled, and your deposit will be returned in full.",
+            )
+    return closures_for(doctor_id)
 
 
-def reopen_date(doctor_user_id: str, closed_on: date) -> list[Closure]:
-    doctor = get_doctor_profile_by_user_id(doctor_user_id)
-    _get_client().table("chamber_closures").delete().eq("doctor_id", str(doctor.id)).eq(
+def reopen_date(
+    doctor_user_id: str, closed_on: date, doctor_id: str | None = None
+) -> list[Closure]:
+    doctor_id = doctor_id or str(get_doctor_profile_by_user_id(doctor_user_id).id)
+    _get_client().table("chamber_closures").delete().eq("doctor_id", doctor_id).eq(
         "closed_on", closed_on.isoformat()
     ).execute()
-    return list_my_closures(doctor_user_id)
+    return closures_for(doctor_id)
 
 
 # ------------------------------------------------------------------------------
@@ -410,31 +431,6 @@ def book_serial(patient_user_id: str, doctor_id: str, visit_date: date) -> Appoi
     return get_appointment_by_id(appointment_id)
 
 
-def _now_serving(client: Any, keys: set[tuple[str, str]]) -> dict[tuple[str, str], int]:
-    """For today's chambers that have opened: the lowest confirmed serial not seen yet."""
-    today = dhaka_today().isoformat()
-    todays = {doctor for doctor, day in keys if day == today}
-    if not todays:
-        return {}
-    serving: dict[tuple[str, str], int] = {}
-    now = datetime.now(UTC).isoformat()
-    for row in (
-        client.table("appointments")
-        .select("doctor_id, serial_no, session_start")
-        .in_("doctor_id", list(todays))
-        .eq("visit_date", today)
-        .eq("status", AppointmentStatus.BOOKED.value)
-        .execute()
-        .data
-        or []
-    ):
-        if not row.get("serial_no") or (row.get("session_start") or "") > now:
-            continue
-        key = (str(row["doctor_id"]), today)
-        serving[key] = min(serving.get(key, row["serial_no"]), row["serial_no"])
-    return serving
-
-
 def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[AppointmentResponse]:
     """Adds doctor and patient details, the deposit, and today's serial being seen."""
     if not raw_appointments:
@@ -450,7 +446,7 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
         docs_res = (
             client.table("doctor_profiles")
             .select(
-                "id, consultation_fee, clinic_name, city, listed_name, profiles(full_name), "
+                "id, user_id, consultation_fee, clinic_name, city, listed_name, profiles(full_name), "
                 "doctor_specialties(specialties(name))"
             )
             .in_("id", doc_ids)
@@ -473,6 +469,8 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
                 city=d.get("city"),
                 consultation_fee=float(fee) if fee is not None else None,
                 specialties=specs,
+                # Only a doctor with an account has a chamber desk patients can write to
+                has_desk=bool(d.get("user_id")),
             )
 
     patients_map: dict[str, AppointmentPatientInfo] = {}
@@ -490,7 +488,7 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
             )
 
     payments = deposits_for([str(a["id"]) for a in raw_appointments])
-    serving = _now_serving(
+    days = day_states(
         client,
         {(str(a["doctor_id"]), a["visit_date"]) for a in raw_appointments if a.get("visit_date")},
     )
@@ -500,6 +498,7 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
         a_id = str(row["id"])
         d_id = str(row["doctor_id"])
         p_id = str(row["patient_id"])
+        day = days.get((d_id, row.get("visit_date") or ""))
         results.append(
             AppointmentResponse(
                 id=a_id,
@@ -508,11 +507,18 @@ def _hydrate_appointments(raw_appointments: list[dict[str, Any]]) -> list[Appoin
                 status=AppointmentStatus(row["status"]),
                 visit_date=row.get("visit_date"),
                 serial_no=row.get("serial_no"),
+                queue_position=row.get("queue_position"),
                 session_start=row.get("session_start"),
-                now_serving=serving.get((d_id, row.get("visit_date") or "")),
+                now_serving=day.now_serving if day else None,
+                chamber_status=day.status if day else None,
+                back_at=day.back_at if day else None,
+                delay_minutes=day.delay_minutes if day else 0,
+                chamber_note=day.note if day else None,
+                patients_ahead=day.ahead.get(a_id) if day else None,
                 created_at=row["created_at"],
                 updated_at=row.get("updated_at"),
-                start_time=row.get("scheduled_start"),
+                # A waiting serial's turn moves with the day; a finished one keeps its estimate
+                start_time=(day.turns.get(a_id) if day else None) or row.get("scheduled_start"),
                 end_time=row.get("scheduled_end"),
                 doctor=doctors_map.get(d_id),
                 patient=patients_map.get(p_id),
@@ -593,7 +599,28 @@ def _own_appointment(user_id: str, role: UserRole, appointment_id: str) -> dict[
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have permission to change this appointment",
             )
+    if role == UserRole.ASSISTANT and not assists(user_id, str(app["doctor_id"])):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to change this appointment",
+        )
     return app
+
+
+def assists(user_id: str, doctor_id: str) -> bool:
+    """True while this account is an active assistant of the doctor."""
+    rows = (
+        _get_client()
+        .table("doctor_assistants")
+        .select("id")
+        .eq("doctor_id", doctor_id)
+        .eq("assistant_id", user_id)
+        .eq("status", "active")
+        .limit(1)
+        .execute()
+        .data
+    )
+    return bool(rows)
 
 
 def cancel_appointment(
@@ -608,7 +635,8 @@ def cancel_appointment(
         "cancel_appointment_atomic",
         {
             "p_appointment_id": appointment_id,
-            "p_cancelled_by": role.value,
+            # An assistant cancels for the doctor, so the patient gets everything back
+            "p_cancelled_by": "doctor" if role == UserRole.ASSISTANT else role.value,
             "p_patient_refund_percent": settings.PATIENT_REFUND_PERCENT,
             "p_refund_hours": settings.REFUND_HOURS,
         },
@@ -632,9 +660,13 @@ def cancel_appointment(
 
 
 def _mark(
-    doctor_user_id: str, appointment_id: str, function: str, action: str
+    doctor_user_id: str,
+    appointment_id: str,
+    function: str,
+    action: str,
+    role: UserRole = UserRole.DOCTOR,
 ) -> AppointmentResponse:
-    app = _own_appointment(doctor_user_id, UserRole.DOCTOR, appointment_id)
+    app = _own_appointment(doctor_user_id, role, appointment_id)
     _call_atomic(function, {"p_appointment_id": appointment_id})
     log_audit_event(
         actor_id=doctor_user_id,
@@ -646,13 +678,17 @@ def _mark(
     return get_appointment_by_id(appointment_id)
 
 
-def complete_appointment(doctor_user_id: str, appointment_id: str) -> AppointmentResponse:
+def complete_appointment(
+    doctor_user_id: str, appointment_id: str, role: UserRole = UserRole.DOCTOR
+) -> AppointmentResponse:
     """The doctor saw this serial. Allowed once the chamber has opened that day."""
     return _mark(
-        doctor_user_id, appointment_id, "complete_appointment_atomic", "APPOINTMENT_COMPLETED"
+        doctor_user_id, appointment_id, "complete_appointment_atomic", "APPOINTMENT_COMPLETED", role
     )
 
 
-def mark_no_show(doctor_user_id: str, appointment_id: str) -> AppointmentResponse:
+def mark_no_show(
+    doctor_user_id: str, appointment_id: str, role: UserRole = UserRole.DOCTOR
+) -> AppointmentResponse:
     """The patient did not come. The deposit is kept, because it held the serial."""
-    return _mark(doctor_user_id, appointment_id, "mark_no_show_atomic", "APPOINTMENT_NO_SHOW")
+    return _mark(doctor_user_id, appointment_id, "mark_no_show_atomic", "APPOINTMENT_NO_SHOW", role)

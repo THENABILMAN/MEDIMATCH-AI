@@ -12,6 +12,7 @@ from app.core.rate_limit import limit_by_user
 from app.core.supabase import get_supabase_admin_client
 from app.models.enums import UserRole
 from app.schemas.appointment import ChamberSchedule, Closure, ClosureCreate, SerialDay
+from app.schemas.chamber import AssistantInvite, AssistantRow
 from app.schemas.common import MAX_CONSULTATION_FEE, MAX_YEARS_EXPERIENCE, UuidStr
 from app.schemas.doctor import (
     DoctorCredentialRead,
@@ -22,6 +23,7 @@ from app.schemas.doctor import (
 from app.schemas.profile import DoctorProfileRead, SpecialtyRead, UserMeResponse
 from app.schemas.record import PatientDetail, PatientSummary
 from app.schemas.responses import CredentialLink, VerificationEvent
+from app.services import assistant_service
 from app.services.admin_service import list_specialties
 from app.services.appointment_service import (
     close_date,
@@ -237,6 +239,40 @@ def reopen_my_date(
 def get_public_specialties() -> list[SpecialtyRead]:
     """Public listing of all available medical specialties."""
     return list_specialties()
+
+
+@router.get(
+    "/me/assistants",
+    response_model=list[AssistantRow],
+    summary="Your chamber assistants and the invites not yet accepted",
+)
+def my_assistants(current_user: UserMeResponse = Depends(require_doctor)) -> list[AssistantRow]:
+    return assistant_service.list_assistants(current_user.id)
+
+
+@router.post(
+    "/me/assistants",
+    response_model=list[AssistantRow],
+    status_code=status.HTTP_201_CREATED,
+    summary="Invite an assistant by their Gmail",
+)
+def invite_assistant(
+    payload: AssistantInvite,
+    current_user: UserMeResponse = Depends(require_doctor),
+) -> list[AssistantRow]:
+    return assistant_service.invite(current_user, payload.email)
+
+
+@router.delete(
+    "/me/assistants/{invite_id}",
+    response_model=list[AssistantRow],
+    summary="Remove an assistant. Their access ends at once",
+)
+def remove_assistant(
+    invite_id: UuidStr,
+    current_user: UserMeResponse = Depends(require_doctor),
+) -> list[AssistantRow]:
+    return assistant_service.remove(current_user.id, invite_id)
 
 
 @router.get(

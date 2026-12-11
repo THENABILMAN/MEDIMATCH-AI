@@ -4,6 +4,8 @@ from enum import Enum
 class UserRole(str, Enum):
     PATIENT = "patient"
     DOCTOR = "doctor"
+    # Runs a doctor's chamber day and chats with patients. Never sees medical records
+    ASSISTANT = "assistant"
     ADMIN = "admin"
 
 

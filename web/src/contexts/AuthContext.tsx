@@ -1,6 +1,6 @@
 import type { Session, User } from '@supabase/supabase-js'
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import { api, type RegisterInput } from '../api/client'
+import { api, ApiError, type RegisterInput } from '../api/client'
 import { supabase } from '../lib/supabase'
 import type { UserProfile, UserRole } from '../types'
 
@@ -65,6 +65,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           me = await api.auth.getMe()
         } catch (error) {
           setNotice(error instanceof Error ? error.message : String(error))
+        }
+      }
+      // A doctor may have invited this Gmail as a chamber assistant. Linking happens here, once a sign in
+      if (me.role === 'patient' || me.role === 'assistant') {
+        try {
+          const claimed = await api.assistants.claim()
+          if (claimed.role !== me.role) me = await api.auth.getMe()
+        } catch (error) {
+          // Only a refusal is worth saying, such as a Gmail that already has a patient history
+          if (error instanceof ApiError && error.status === 409) setNotice(error.message)
         }
       }
       setProfile(me)

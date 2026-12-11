@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'assistant/assistant_shell.dart';
 import 'auth/auth_controller.dart';
 import 'auth/auth_screens.dart';
 import 'config.dart';
@@ -72,6 +73,7 @@ class _Home extends StatelessWidget {
     }
     return switch (profile.role) {
       'doctor' => const DoctorShell(),
+      'assistant' => const AssistantShell(),
       'admin' => const _AdminNotice(),
       _ => const PatientShell(),
     };

@@ -1,4 +1,4 @@
-export type UserRole = 'patient' | 'doctor' | 'admin'
+export type UserRole = 'patient' | 'doctor' | 'assistant' | 'admin'
 export type VerificationStatus = 'pending' | 'approved' | 'rejected' | 'suspended'
 export type AppointmentStatus = 'pending_payment' | 'booked' | 'cancelled' | 'completed' | 'no_show'
 
@@ -126,6 +126,15 @@ export interface Appointment {
   session_start?: string | null
   /** On the day, the serial the doctor is seeing now */
   now_serving?: number | null
+  /** Where the serial is in the call order, which the chamber can change */
+  queue_position?: number | null
+  /** Waiting patients ahead in the call order */
+  patients_ahead?: number | null
+  chamber_status?: ChamberStatus | null
+  /** When a doctor on a break or away is expected back */
+  back_at?: string | null
+  delay_minutes?: number
+  chamber_note?: string | null
   created_at: string
   updated_at?: string | null
   /** The estimated turn, worked out from the serial */
@@ -138,6 +147,8 @@ export interface Appointment {
     city: string | null
     consultation_fee: number | null
     specialties: string[]
+    /** Only a doctor with an account has a chamber desk to message */
+    has_desk?: boolean
   } | null
   patient?: {
     id: string
@@ -416,4 +427,80 @@ export interface PatientDetail {
   patient: PatientSummary
   visits: { appointment_id: string; status: AppointmentStatus; start_time: string | null }[]
   records: MedicalRecord[]
+}
+/* Chamber assistants, the day board and the chamber chat */
+
+export type ChamberStatus = 'not_started' | 'in_chamber' | 'on_break' | 'away' | 'done'
+
+export interface AssistantRow {
+  id: string
+  email: string
+  status: 'invited' | 'active'
+  full_name: string | null
+  invited_at: string
+  joined_at: string | null
+}
+
+export interface AssistedDoctor {
+  doctor_id: string
+  full_name: string
+  clinic_name: string | null
+  city: string | null
+  specialties: string[]
+}
+
+export interface QueueEntry {
+  appointment_id: string
+  serial_no: number | null
+  queue_position: number | null
+  status: AppointmentStatus
+  patient_id: string
+  patient_name: string
+  patient_phone: string | null
+  turn: string | null
+  ahead: number | null
+  deposit_checked: boolean
+}
+
+export interface DayBoard {
+  doctor_id: string
+  day: string
+  sits: boolean
+  closed: boolean
+  status: ChamberStatus
+  back_at: string | null
+  delay_minutes: number
+  note: string | null
+  session_start: string | null
+  minutes_per_patient: number
+  max_serials: number
+  now_serving: number | null
+  entries: QueueEntry[]
+}
+
+export interface ChamberStatusUpdate {
+  status: ChamberStatus
+  back_at?: string | null
+  delay_minutes: number
+  note?: string | null
+}
+
+export interface DeskThread {
+  id: string
+  doctor_id: string
+  doctor_name: string
+  patient_id: string
+  patient_name: string
+  last_message_at: string
+  last_message: string | null
+  unread: boolean
+}
+
+export interface DeskMessage {
+  id: string
+  thread_id: string
+  sender_role: 'patient' | 'assistant' | 'doctor' | 'notice'
+  sender_name: string | null
+  body: string
+  created_at: string
 }

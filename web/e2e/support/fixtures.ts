@@ -78,6 +78,12 @@ export const USERS: Record<UserRole, UserProfile> = {
     full_name: 'Dr. Tanvir Hasan',
     phone: '+8801710000003',
   },
+  assistant: {
+    id: 'a0000000-0000-0000-0000-000000000004',
+    email: 'assistant@gmail.com',
+    role: 'assistant',
+    full_name: 'Rina Akter',
+  },
   admin: {
     id: 'a0000000-0000-0000-0000-000000000001',
     email: 'admin@medimatch.test',

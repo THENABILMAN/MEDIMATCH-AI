@@ -92,6 +92,12 @@ const SCREENS: Screen[] = [
   { name: 'record-sent', path: '/doctor/records/r1', options: { role: 'doctor' }, ready: heading(/Sent record/i), act: async (page) => {
     await expect(page.getByText('Ask about screen time at the next visit.')).toBeVisible()
   } },
+  { name: 'doctor-assistants', path: '/doctor/assistants', options: { role: 'doctor' }, ready: heading('Assistants') },
+  { name: 'doctor-messages', path: '/doctor/messages', options: { role: 'doctor' }, ready: heading(/Chat with Demo Patient Karim/i) },
+  { name: 'assistant-today', path: '/assistant', options: { role: 'assistant' }, ready: heading(/Call order/i) },
+  { name: 'assistant-days', path: '/assistant/days', options: { role: 'assistant' }, ready: heading(/Coming days/i) },
+  { name: 'assistant-messages', path: '/assistant/messages', options: { role: 'assistant' }, ready: heading(/Chat with Demo Patient Karim/i) },
+  { name: 'messages', path: '/messages', ready: heading(/Chamber of Dr. Tanvir Hasan/i) },
   { name: 'admin-queue', path: '/admin/queue?doctor=p1', options: { role: 'admin' }, ready: heading(/Dr. Jamil Pending/i) },
   { name: 'admin-doctors', path: '/admin/doctors', options: { role: 'admin' }, ready: heading(/^Doctors$/i), act: async (page) => {
     await expect(page.getByRole('table')).toBeVisible()

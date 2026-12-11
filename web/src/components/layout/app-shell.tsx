@@ -2,7 +2,7 @@ import { Phone, SignOut } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useUnreadRecords } from '../../api/hooks'
+import { useDeskUnread, useUnreadRecords } from '../../api/hooks'
 import { useAuth } from '../../contexts/AuthContext'
 import { EMERGENCY_NUMBER } from '../../lib/constants'
 import { cn } from '../../lib/cn'
@@ -27,16 +27,25 @@ const NAV: Record<UserRole | 'public', NavItem[]> = {
     { to: '/doctors', label: 'nav.findDoctors' },
     { to: '/appointments', label: 'nav.appointments' },
     { to: '/records', label: 'nav.records' },
+    { to: '/messages', label: 'nav.messages' },
+    { to: '/account', label: 'nav.account' },
+  ],
+  assistant: [
+    { to: '/assistant', label: 'nav.today' },
+    { to: '/assistant/days', label: 'nav.comingDays' },
+    { to: '/assistant/messages', label: 'nav.messages' },
     { to: '/account', label: 'nav.account' },
   ],
   doctor: [
     { to: '/doctor/appointments', label: 'nav.appointments' },
     { to: '/doctor/patients', label: 'nav.patients' },
+    { to: '/doctor/messages', label: 'nav.messages' },
     { to: '/doctor/availability', label: 'nav.availability' },
     { to: '/doctor/profile', label: 'nav.profile' },
     { to: '/doctor/credentials', label: 'nav.credentials' },
     { to: '/doctor/verification', label: 'nav.verification' },
     { to: '/doctor/billing', label: 'nav.billing' },
+    { to: '/doctor/assistants', label: 'nav.assistants' },
   ],
   admin: [
     { to: '/admin/queue', label: 'nav.queue' },
@@ -91,16 +100,17 @@ function ClosingGlyph() {
   return <MenuGlyph open={open} />
 }
 
-/** A menu item's name, with how many new records wait behind it. */
-function NavLabel({ item, unread }: { item: NavItem; unread: number }) {
+/** A menu item's name, with how many new things wait behind it. */
+function NavLabel({ item, counts }: { item: NavItem; counts: Record<string, number> }) {
   const { t } = useTranslation()
-  if (item.to !== '/records' || unread === 0) return <>{t(item.label)}</>
+  const unread = counts[item.to] ?? 0
+  if (unread === 0) return <>{t(item.label)}</>
   return (
     <>
       {t(item.label)}
       <span className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1 caption-4 text-white tabular">
         <span aria-hidden>{unread}</span>
-        <span className="sr-only">{t('records.unreadCount', { count: unread })}</span>
+        <span className="sr-only">{t(item.to === '/records' ? 'records.unreadCount' : 'desk.unreadCount', { count: unread })}</span>
       </span>
     </>
   )
@@ -154,7 +164,9 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   const items = NAV[role ?? 'public']
-  const unread = useUnreadRecords(role === 'patient').data?.unread ?? 0
+  const unreadRecords = useUnreadRecords(role === 'patient').data?.unread ?? 0
+  const unreadChats = useDeskUnread(role === 'patient').data?.unread ?? 0
+  const counts = { '/records': unreadRecords, '/messages': unreadChats }
   const showEmergency = !role || role === 'patient'
   const isAdmin = role === 'admin'
   const isHome = pathname === '/'
@@ -183,8 +195,8 @@ export function AppShell() {
           </div>
           <nav aria-label={t('nav.main')} className="flex flex-col gap-0.5">
             {items.map((item) => (
-              <NavLink key={item.to} to={item.to} className={railLink}>
-                <NavLabel item={item} unread={unread} />
+              <NavLink key={item.to} to={item.to} end={item.to === '/assistant'} className={railLink}>
+                <NavLabel item={item} counts={counts} />
               </NavLink>
             ))}
           </nav>
@@ -210,8 +222,8 @@ export function AppShell() {
               <Logo />
               <nav aria-label={t('nav.main')} className="hidden items-center gap-1 lg:flex">
                 {items.map((item) => (
-                  <NavLink key={item.to} to={item.to} className={barLink}>
-                    <NavLabel item={item} unread={unread} />
+                  <NavLink key={item.to} to={item.to} end={item.to === '/assistant'} className={barLink}>
+                    <NavLabel item={item} counts={counts} />
                   </NavLink>
                 ))}
               </nav>
@@ -281,11 +293,12 @@ export function AppShell() {
               <NavLink
                 key={item.to}
                 to={item.to}
+                end={item.to === '/assistant'}
                 className={(state) => cn(menuLink(state), 'animate-link-in')}
                 style={{ animationDelay: `${index * linkDelay}ms` }}
                 onClick={() => setMenuOpen(false)}
               >
-                <NavLabel item={item} unread={unread} />
+                <NavLabel item={item} counts={counts} />
               </NavLink>
             ))}
           </nav>

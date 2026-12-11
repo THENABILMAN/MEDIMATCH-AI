@@ -6,7 +6,9 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:medimatch/api/api.dart';
 import 'package:medimatch/api/models.dart';
+import 'package:medimatch/assistant/today_screen.dart';
 import 'package:medimatch/auth/auth_screens.dart';
+import 'package:medimatch/widgets/desk.dart';
 import 'package:medimatch/doctor/record_editor_screen.dart';
 import 'package:medimatch/patient/records_screen.dart';
 import 'package:medimatch/patient/appointments_screen.dart';
@@ -294,6 +296,177 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(queries, [null, 'Rahman']);
+    });
+
+    testWidgets('a patient sees the doctor is on a break and messages the chamber', (tester) async {
+      final back = DateTime.now().add(const Duration(hours: 1));
+      server
+        ..on('GET /appointments/me', (_) => [
+              {
+                'id': 'a1',
+                'doctor_id': 'd1',
+                'status': 'booked',
+                'serial_no': 5,
+                'visit_date': '2030-01-05',
+                'session_start': soon,
+                'start_time': soon,
+                'chamber_status': 'on_break',
+                'back_at': back.toUtc().toIso8601String(),
+                'delay_minutes': 20,
+                'doctor': {'full_name': 'Dr. A', 'specialties': [], 'has_desk': true},
+              },
+            ])
+        ..on('GET /desk/unread', (_) => {'unread': 1})
+        ..on('POST /desk/threads', (_) => {
+              'id': 't1',
+              'doctor_id': 'd1',
+              'doctor_name': 'Dr. A',
+              'patient_id': 'p1',
+              'patient_name': 'Rima',
+              'last_message_at': soon,
+            })
+        ..on('GET /desk/threads/t1/messages', (_) => [
+              {'id': 'm1', 'thread_id': 't1', 'sender_role': 'notice', 'body': 'The doctor is on a break.', 'created_at': soon},
+            ])
+        ..on('POST /desk/threads/t1/messages', (_) => {
+              'id': 'm2',
+              'thread_id': 't1',
+              'sender_role': 'patient',
+              'sender_name': 'Rima',
+              'body': 'Should I still come?',
+              'created_at': soon,
+            });
+      await tester.pumpWidget(app(const AppointmentsScreen()));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The doctor is on a break, back about ${formatTime(back)}. Running 20 minutes late.'), findsOneWidget);
+
+      await tester.tap(find.text('Message the chamber'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chamber of Dr. A'), findsOneWidget);
+      expect(find.textContaining('The doctor is on a break.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Should I still come?');
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+      expect(find.text('Should I still come?'), findsOneWidget);
+      final sent = server.requests.lastWhere((r) => r.method == 'POST' && r.url.path == '/desk/threads/t1/messages');
+      expect(jsonDecode(sent.body), {'body': 'Should I still come?'});
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a partner doctor without an account has no chat button', (tester) async {
+      server.on('GET /appointments/me', (_) => [
+            {
+              'id': 'a1',
+              'doctor_id': 'd1',
+              'status': 'booked',
+              'serial_no': 5,
+              'visit_date': '2030-01-05',
+              'start_time': soon,
+              'doctor': {'full_name': 'Dr. A', 'specialties': [], 'has_desk': false},
+            },
+          ]);
+      await tester.pumpWidget(app(const AppointmentsScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Message the chamber'), findsNothing);
+    });
+
+    testWidgets('an assistant runs the day: order, seen and status', (tester) async {
+      tall(tester);
+      final board = {
+        'doctor_id': 'd1',
+        'day': '2030-01-05',
+        'sits': true,
+        'closed': false,
+        'status': 'in_chamber',
+        'delay_minutes': 0,
+        'session_start': soon,
+        'now_serving': 1,
+        'entries': [
+          {'appointment_id': 'q1', 'serial_no': 1, 'status': 'booked', 'patient_id': 'p1', 'patient_name': 'Karim', 'ahead': 0},
+          {'appointment_id': 'q2', 'serial_no': 2, 'status': 'booked', 'patient_id': 'p2', 'patient_name': 'Salma', 'ahead': 1},
+        ],
+      };
+      server
+        ..on('GET /chamber/d1/days/2030-01-05', (_) => board)
+        ..on('POST /chamber/appointments/q2/move', (_) => board)
+        ..on('POST /chamber/appointments/q1/complete', (_) => {})
+        ..on('PUT /chamber/d1/days/2030-01-05/status', (_) => board);
+      await tester.pumpWidget(app(TodayScreen(
+        doctor: AssistedDoctor(doctorId: 'd1', fullName: 'Dr. A'),
+        day: '2030-01-05',
+        onDay: (_) {},
+        poll: false,
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('Serial 1'), findsOneWidget);
+      expect(find.text('Salma'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Move Salma up'));
+      await tester.pumpAndSettle();
+      final moved = server.requests.lastWhere((r) => r.url.path == '/chamber/appointments/q2/move');
+      expect(jsonDecode(moved.body), {'direction': 'up'});
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Seen').first);
+      await tester.pumpAndSettle();
+      expect(server.requests.any((r) => r.url.path == '/chamber/appointments/q1/complete'), isTrue);
+
+      await tester.tap(find.text('Update status'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finished for today'));
+      await tester.enterText(find.widgetWithText(TextField, 'Running late, minutes'), '15');
+      await tester.tap(find.text('Save and tell patients'));
+      await tester.pumpAndSettle();
+      final status = server.requests.lastWhere((r) => r.method == 'PUT');
+      expect(jsonDecode(status.body), {'status': 'done', 'back_at': null, 'delay_minutes': 15, 'note': null});
+    });
+
+    testWidgets('a break needs a return time before patients are told', (tester) async {
+      tall(tester);
+      server.on('GET /chamber/d1/days/2030-01-05', (_) => {
+            'doctor_id': 'd1',
+            'day': '2030-01-05',
+            'sits': true,
+            'closed': false,
+            'status': 'in_chamber',
+            'entries': [],
+          });
+      await tester.pumpWidget(app(TodayScreen(
+        doctor: AssistedDoctor(doctorId: 'd1', fullName: 'Dr. A'),
+        day: '2030-01-05',
+        onDay: (_) {},
+        poll: false,
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Update status'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('On a break'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save and tell patients'));
+      await tester.pumpAndSettle();
+      expect(find.text('Say when the doctor will be back.'), findsOneWidget);
+      expect(server.requests.where((r) => r.method == 'PUT'), isEmpty);
+    });
+
+    testWidgets('the chamber sees a patient’s message and replies', (tester) async {
+      server
+        ..on('GET /desk/threads/t1/messages', (_) => [
+              {'id': 'm1', 'thread_id': 't1', 'sender_role': 'patient', 'sender_name': 'Rima', 'body': 'Is the doctor in?', 'created_at': soon},
+            ])
+        ..on('POST /desk/threads/t1/messages', (_) => {
+              'id': 'm2',
+              'thread_id': 't1',
+              'sender_role': 'assistant',
+              'sender_name': 'Rahim',
+              'body': 'Yes, from 4 PM.',
+              'created_at': soon,
+            });
+      await tester.pumpWidget(app(const DeskChatScreen(threadId: 't1', title: 'Rima', asPatient: false, poll: false)));
+      await tester.pumpAndSettle();
+      expect(find.text('Is the doctor in?'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Yes, from 4 PM.');
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yes, from 4 PM.'), findsOneWidget);
     });
 
     testWidgets('a patient sees which serial the doctor is on', (tester) async {

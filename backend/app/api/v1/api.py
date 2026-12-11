@@ -5,7 +5,9 @@ from app.api.v1 import (
     appointments,
     auth,
     billing,
+    chamber,
     chat,
+    desk,
     doctors,
     health,
     recommendations,
@@ -24,3 +26,6 @@ api_router.include_router(billing.router)
 api_router.include_router(chat.router)
 api_router.include_router(recommendations.router)
 api_router.include_router(records.router)
+api_router.include_router(chamber.router)
+api_router.include_router(chamber.assistant_router)
+api_router.include_router(desk.router)

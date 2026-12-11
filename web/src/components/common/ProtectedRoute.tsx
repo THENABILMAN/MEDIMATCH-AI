@@ -10,6 +10,7 @@ import { Skeleton } from '../ui/skeleton'
 export const ROLE_HOME: Record<UserRole, string> = {
   patient: '/chat',
   doctor: '/doctor/appointments',
+  assistant: '/assistant',
   admin: '/admin/queue',
 }
 

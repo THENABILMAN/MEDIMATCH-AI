@@ -282,6 +282,14 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
   - Routes: `GET|PUT /doctors/me/schedule`, `GET|POST /doctors/me/closures`, `DELETE /doctors/me/closures/{date}`, `GET /doctors/{id}/days`, `POST /appointments` with `doctor_id` and `visit_date`, `POST /appointments/{id}/no-show`. Web: day picker with serial and estimated turn, Chamber days page, the doctor's day list in serial order. Mobile the same
   - Partner doctors sit three days a week from 4:00 PM with 20 to 40 serials by seniority; `make_partner_doctors.py --top-up` gives any partner without one its plan
   - 981 backend tests on local Supabase, 75 Vitest, 153 Playwright and 27 Flutter tests pass
+- [x] **Phase 5l: Chamber Assistants and Chat**
+  - Migrations `00021` (`assistant` role) and `00022`: `doctor_assistants` (invites by Gmail), `chamber_days` (the doctor's status, back time, delay and note for a day, and the last serial given), `appointments.queue_position`, `desk_threads` and `desk_messages`, with RLS. `move_in_queue` and `move_to_day` are locked functions for the service role only
+  - A doctor adds assistants by Gmail. The invite is claimed at the next sign in: a new account, or one with no patient history, becomes an assistant. One assistant can serve several doctors, and a doctor can have several
+  - Assistants run the day: set the doctor in the chamber, on a break, away or finished, with a return time, a delay and a note; move a serial up, down or to the end; move it to another day with its deposit; mark seen or not coming; cancel with a full refund; close a day. They never see records or payments
+  - Serial numbers never change. The call order and turns are worked out on each read, and waiting patients get a notice in their chat on every change
+  - Patients message the chamber of a doctor they have a serial with; the assistant answers and the doctor reads. Chats refresh every few seconds. Partner and directory doctors have no account, so they have no chat
+  - Routes: `GET|POST /doctors/me/assistants`, `DELETE /doctors/me/assistants/{id}`, `POST /assistant/claim`, `GET /assistant/doctors`, `/chamber/{doctor_id}/days/{day}` and `/status`, `/chamber/{doctor_id}/serial-days|closures`, `POST /chamber/appointments/{id}/move|reschedule|complete|no-show|cancel`, `/desk/threads`, `/desk/unread`, `/desk/inbox/{doctor_id}`, `/desk/threads/{id}/messages`. Web: `/doctor/assistants`, `/doctor/messages`, `/assistant`, `/assistant/days`, `/assistant/messages`, `/messages`. Mobile: an assistant app with Today, Days and Messages, and the chamber status and chat on a patient's visits
+  - 1006 backend tests on local Supabase, 84 Vitest, 171 Playwright and 32 Flutter tests pass
 - [ ] **Phase 6: Mobile App & Production Deployment**
   - [x] Flutter app in `mobile/` (Flutter 3.50, `material_ui`): patients chat with Medi, see emergency and crisis alerts, find doctors, book, and manage appointments; doctors manage appointments, open times and their practice profile. Admins use the web
   - [x] Same API and Supabase sign-in as the web app, same black and white design with violet for AI, MediMatch launcher icon. Directory doctors show "Not yet verified" and cannot be booked
@@ -292,6 +300,9 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
 ---
 
 ## Decisions Log
+- **2026-12-11**: On the owner's instruction, doctors add chamber assistants by Gmail. Assistants never see medical records or payments, because running the queue does not need them. A Gmail that already has patient history cannot become an assistant, so one account never mixes the two.
+- **2026-12-11**: Moving a patient changes the call order, never the serial number. A serial moved to another day takes a new number there, and its old number is not given again. Waiting patients are told by a notice in their chamber chat.
+- **2026-12-11**: The doctor can read every chamber chat but does not write in it; the assistant answers. Chats refresh by polling every few seconds, so the project needs nothing extra running.
 - **2026-12-09**: On the owner's instruction, every doctor gives serial numbers from a chamber opening time, as chambers in Bangladesh do, instead of time slots. Partner doctors open at 4:00 PM. Each doctor sets their own days, opening time, most serials and minutes a patient.
 - **2026-12-09**: A cancelled or expired serial is not given again, so the number a patient was told never moves to someone else. The turn time shown is an estimate and is labelled so.
 - **2026-12-09**: Windows can reserve the local Supabase ports after WSL restarts. `net stop winnat` then `net start winnat` in an administrator terminal frees them.

@@ -237,6 +237,13 @@ class Appointment {
     this.holdExpiresAt,
     this.cancelledBy,
     this.payment,
+    this.doctorId,
+    this.aheadInQueue,
+    this.chamberStatus,
+    this.backAt,
+    this.delayMinutes = 0,
+    this.chamberNote,
+    this.hasDesk = false,
   });
 
   factory Appointment.fromJson(Json json) {
@@ -264,11 +271,33 @@ class Appointment {
       holdExpiresAt: _date(json['hold_expires_at']),
       cancelledBy: json['cancelled_by'] as String?,
       payment: json['payment'] == null ? null : Payment.fromJson(json['payment'] as Json),
+      doctorId: json['doctor_id']?.toString(),
+      aheadInQueue: json['patients_ahead'] as int?,
+      chamberStatus: json['chamber_status'] as String?,
+      backAt: _date(json['back_at']),
+      delayMinutes: json['delay_minutes'] as int? ?? 0,
+      chamberNote: json['chamber_note'] as String?,
+      hasDesk: doctor?['has_desk'] as bool? ?? false,
     );
   }
 
   final String id;
   final String status;
+  final String? doctorId;
+
+  /// Waiting patients ahead in the call order, which the chamber can change
+  final int? aheadInQueue;
+
+  /// not_started, in_chamber, on_break, away or done
+  final String? chamberStatus;
+
+  /// When a doctor on a break or away is expected back
+  final DateTime? backAt;
+  final int delayMinutes;
+  final String? chamberNote;
+
+  /// Only a doctor with an account has a chamber desk to message
+  final bool hasDesk;
   final String? patientId;
   final String? visitDate;
   final int? serialNo;
@@ -309,6 +338,7 @@ class Appointment {
   /// How many patients are still ahead, once the doctor has started the day.
   int? get patientsAhead {
     if (serialNo == null || nowServing == null) return null;
+    if (aheadInQueue != null) return aheadInQueue;
     final ahead = serialNo! - nowServing!;
     return ahead < 0 ? 0 : ahead;
   }
@@ -687,4 +717,151 @@ class PatientDetail {
   final PatientSummary patient;
   final List<PatientVisit> visits;
   final List<MedicalRecord> records;
+}
+
+const chamberStatusNames = {
+  'not_started': 'Not started',
+  'in_chamber': 'In the chamber',
+  'on_break': 'On a break',
+  'away': 'Away',
+  'done': 'Finished for today',
+};
+
+/// A doctor an assistant works for.
+class AssistedDoctor {
+  AssistedDoctor({required this.doctorId, required this.fullName, this.clinicName});
+
+  factory AssistedDoctor.fromJson(Json json) => AssistedDoctor(
+        doctorId: json['doctor_id'].toString(),
+        fullName: json['full_name'] as String? ?? 'Doctor',
+        clinicName: json['clinic_name'] as String?,
+      );
+
+  final String doctorId;
+  final String fullName;
+  final String? clinicName;
+}
+
+/// One serial on the day board, in call order.
+class QueueEntry {
+  QueueEntry({
+    required this.appointmentId,
+    required this.status,
+    required this.patientName,
+    this.serialNo,
+    this.patientPhone,
+    this.turn,
+    this.ahead,
+    this.depositChecked = false,
+  });
+
+  factory QueueEntry.fromJson(Json json) => QueueEntry(
+        appointmentId: json['appointment_id'].toString(),
+        status: json['status'] as String? ?? 'booked',
+        patientName: json['patient_name'] as String? ?? 'Patient',
+        serialNo: json['serial_no'] as int?,
+        patientPhone: json['patient_phone'] as String?,
+        turn: _date(json['turn']),
+        ahead: json['ahead'] as int?,
+        depositChecked: json['deposit_checked'] as bool? ?? false,
+      );
+
+  final String appointmentId;
+  final String status;
+  final String patientName;
+  final int? serialNo;
+  final String? patientPhone;
+  final DateTime? turn;
+  final int? ahead;
+  final bool depositChecked;
+
+  bool get waiting => status == 'booked' || status == 'pending_payment';
+}
+
+/// One chamber day as the doctor and their assistants run it.
+class DayBoard {
+  DayBoard({
+    required this.day,
+    required this.sits,
+    required this.closed,
+    required this.status,
+    this.backAt,
+    this.delayMinutes = 0,
+    this.note,
+    this.opens,
+    this.nowServing,
+    this.entries = const [],
+  });
+
+  factory DayBoard.fromJson(Json json) => DayBoard(
+        day: json['day'] as String? ?? '',
+        sits: json['sits'] as bool? ?? false,
+        closed: json['closed'] as bool? ?? false,
+        status: json['status'] as String? ?? 'not_started',
+        backAt: _date(json['back_at']),
+        delayMinutes: json['delay_minutes'] as int? ?? 0,
+        note: json['note'] as String?,
+        opens: _date(json['session_start']),
+        nowServing: json['now_serving'] as int?,
+        entries: (json['entries'] as List? ?? []).map((item) => QueueEntry.fromJson(item as Json)).toList(),
+      );
+
+  final String day;
+  final bool sits;
+  final bool closed;
+  final String status;
+  final DateTime? backAt;
+  final int delayMinutes;
+  final String? note;
+  final DateTime? opens;
+  final int? nowServing;
+  final List<QueueEntry> entries;
+}
+
+/// A chat between a patient and a doctor's chamber.
+class DeskThread {
+  DeskThread({
+    required this.id,
+    required this.doctorName,
+    required this.patientName,
+    required this.lastMessageAt,
+    this.lastMessage,
+    this.unread = false,
+  });
+
+  factory DeskThread.fromJson(Json json) => DeskThread(
+        id: json['id'].toString(),
+        doctorName: json['doctor_name'] as String? ?? 'Doctor',
+        patientName: json['patient_name'] as String? ?? 'Patient',
+        lastMessageAt: _date(json['last_message_at']) ?? DateTime.now(),
+        lastMessage: json['last_message'] as String?,
+        unread: json['unread'] as bool? ?? false,
+      );
+
+  final String id;
+  final String doctorName;
+  final String patientName;
+  final DateTime lastMessageAt;
+  final String? lastMessage;
+  final bool unread;
+}
+
+class DeskMessage {
+  DeskMessage({required this.id, required this.senderRole, required this.body, required this.createdAt, this.senderName});
+
+  factory DeskMessage.fromJson(Json json) => DeskMessage(
+        id: json['id'].toString(),
+        senderRole: json['sender_role'] as String? ?? 'notice',
+        senderName: json['sender_name'] as String?,
+        body: json['body'] as String? ?? '',
+        createdAt: _date(json['created_at']) ?? DateTime.now(),
+      );
+
+  final String id;
+
+  /// patient, assistant, doctor, or notice for a message the chamber posts by itself
+  final String senderRole;
+  final String? senderName;
+  final String body;
+  final DateTime createdAt;
 }

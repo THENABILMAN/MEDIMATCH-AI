@@ -80,3 +80,6 @@ def require_role(allowed_roles: list[UserRole]) -> Callable[[UserMeResponse], Us
 require_patient = require_role([UserRole.PATIENT])
 require_doctor = require_role([UserRole.DOCTOR])
 require_admin = require_role([UserRole.ADMIN])
+require_assistant = require_role([UserRole.ASSISTANT])
+# The doctor or one of their assistants; which doctor is checked by the service
+require_chamber = require_role([UserRole.DOCTOR, UserRole.ASSISTANT])

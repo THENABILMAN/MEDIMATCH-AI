@@ -5,6 +5,8 @@ import '../api/models.dart';
 import '../doctor/record_editor_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/desk.dart';
+import 'messages_screen.dart';
 import 'pay_deposit_screen.dart';
 
 /// A patient's appointments, or a doctor's when `forDoctor` is set.
@@ -15,7 +17,10 @@ class AppointmentsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Appointments')),
+        appBar: AppBar(
+          title: const Text('Appointments'),
+          actions: [if (!forDoctor) const _MessagesButton()],
+        ),
         body: Loader<List<Appointment>>(
           load: Api.instance.myAppointments,
           builder: (context, appointments, reload) {
@@ -92,6 +97,26 @@ class _AppointmentCardState extends State<_AppointmentCard> {
     if (ok) await _run(() => Api.instance.cancelAppointment(widget.appointment.id), 'Appointment cancelled');
   }
 
+  Future<void> _messageChamber() async {
+    final a = widget.appointment;
+    setState(() => _busy = true);
+    try {
+      final thread = await Api.instance.openDeskThread(a.doctorId!);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => DeskChatScreen(threadId: thread.id, title: 'Chamber of ${thread.doctorName}', asPatient: true),
+        ),
+      );
+    } on ApiError catch (error) {
+      if (mounted) showMessage(context, error.message);
+    } finally {
+      if (mounted && _busy) setState(() => _busy = false);
+    }
+  }
+
   /// Opens the record editor for this visit, once the patient's history has loaded.
   Future<void> _writeRecord() async {
     setState(() => _busy = true);
@@ -163,7 +188,21 @@ class _AppointmentCardState extends State<_AppointmentCard> {
                   style: const TextStyle(color: Palette.ai, fontWeight: FontWeight.w700),
                 ),
               ),
+            if (!widget.forDoctor && chamberLine(a).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(chamberLine(a), style: const TextStyle(color: Palette.warning, fontWeight: FontWeight.w700)),
+              ),
             if (!widget.forDoctor) _PaymentLine(appointment: a),
+            if (!widget.forDoctor && a.hasDesk && a.doctorId != null && a.isUpcoming)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _messageChamber,
+                  icon: const Icon(Icons.forum_outlined),
+                  label: const Text('Message the chamber'),
+                ),
+              ),
             if (a.status == 'pending_payment' && !widget.forDoctor) ...[
               const SizedBox(height: 12),
               Wrap(spacing: 8, children: [
@@ -251,4 +290,42 @@ class _PaymentLine extends StatelessWidget {
       child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
     );
   }
+}
+
+
+/// Opens the patient's chats with chambers, with a dot when one has something new.
+class _MessagesButton extends StatefulWidget {
+  const _MessagesButton();
+
+  @override
+  State<_MessagesButton> createState() => _MessagesButtonState();
+}
+
+class _MessagesButtonState extends State<_MessagesButton> {
+  int _unread = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final unread = await Api.instance.deskUnread();
+      if (mounted) setState(() => _unread = unread);
+    } on ApiError {
+      // The dot is a hint; the list shows the real state
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: 'Messages',
+        onPressed: () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const MessagesScreen()));
+          await _refresh();
+        },
+        icon: Badge(isLabelVisible: _unread > 0, label: Text('$_unread'), child: const Icon(Icons.forum_outlined)),
+      );
 }

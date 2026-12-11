@@ -76,6 +76,7 @@ class AppointmentDoctorInfo(BaseModel):
     city: str | None = None
     consultation_fee: float | None = None
     specialties: list[str] = Field(default_factory=list)
+    has_desk: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -97,8 +98,17 @@ class AppointmentResponse(BaseModel):
     visit_date: date | None = None
     serial_no: int | None = None
     session_start: datetime | None = None
+    # Where the serial is in the call order, which the chamber can change
+    queue_position: int | None = None
     # The serial the doctor is seeing now, on the day of the visit
     now_serving: int | None = None
+    # How many waiting patients are ahead in the call order
+    patients_ahead: int | None = None
+    # The doctor's day: not_started, in_chamber, on_break, away or done
+    chamber_status: str | None = None
+    back_at: datetime | None = None
+    delay_minutes: int = 0
+    chamber_note: str | None = None
     created_at: datetime
     updated_at: datetime | None = None
     start_time: datetime | None = None

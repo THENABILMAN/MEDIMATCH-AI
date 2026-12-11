@@ -24,6 +24,11 @@ const PayDepositPage = lazy(() => import('./pages/patient/PayDepositPage'))
 const AccountPage = lazy(() => import('./pages/patient/AccountPage'))
 const MyRecordsPage = lazy(() => import('./pages/patient/MyRecordsPage'))
 const RecordPage = lazy(() => import('./pages/patient/RecordPage'))
+const MessagesPage = lazy(() => import('./pages/patient/MessagesPage'))
+const AssistantsPage = lazy(() => import('./pages/doctor/AssistantsPage'))
+const TodayPage = lazy(() => import('./pages/assistant/TodayPage'))
+const DaysPage = lazy(() => import('./pages/assistant/DaysPage'))
+const InboxPage = lazy(() => import('./pages/assistant/InboxPage'))
 const OnboardingPage = lazy(() => import('./pages/doctor/OnboardingPage'))
 const DoctorProfilePage = lazy(() => import('./pages/doctor/DoctorProfilePage'))
 const CredentialsPage = lazy(() => import('./pages/doctor/CredentialsPage'))
@@ -95,7 +100,12 @@ export function App() {
                     <Route path="/appointments/:id/pay" element={guarded(PayDepositPage, ['patient'])} />
                     <Route path="/records" element={guarded(MyRecordsPage, ['patient'])} />
                     <Route path="/records/:id" element={guarded(RecordPage, ['patient'])} />
-                    <Route path="/account" element={guarded(AccountPage, ['patient', 'doctor', 'admin'])} />
+                    <Route path="/messages/:threadId?" element={guarded(MessagesPage, ['patient'])} />
+                    <Route path="/account" element={guarded(AccountPage, ['patient', 'doctor', 'assistant', 'admin'])} />
+
+                    <Route path="/assistant" element={guarded(TodayPage, ['assistant'])} />
+                    <Route path="/assistant/days" element={guarded(DaysPage, ['assistant'])} />
+                    <Route path="/assistant/messages" element={guarded(InboxPage, ['assistant'])} />
 
                     <Route path="/doctor/onboarding" element={guarded(OnboardingPage, ['doctor'])} />
                     <Route path="/doctor/profile" element={guarded(DoctorProfilePage, ['doctor'])} />
@@ -103,6 +113,8 @@ export function App() {
                     <Route path="/doctor/verification" element={guarded(VerificationPage, ['doctor'])} />
                     <Route path="/doctor/availability" element={guarded(AvailabilityPage, ['doctor'])} />
                     <Route path="/doctor/billing" element={guarded(DoctorBillingPage, ['doctor'])} />
+                    <Route path="/doctor/assistants" element={guarded(AssistantsPage, ['doctor'])} />
+                    <Route path="/doctor/messages" element={guarded(InboxPage, ['doctor'])} />
                     <Route path="/doctor/appointments" element={guarded(DoctorAppointmentsPage, ['doctor'])} />
                     <Route path="/doctor/patients" element={guarded(PatientsPage, ['doctor'])} />
                     <Route path="/doctor/patients/:id" element={guarded(PatientDetailPage, ['doctor'])} />
