@@ -31,6 +31,12 @@ class MediMatchApp extends StatelessWidget {
           title: 'MediMatch',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.35), // Simulate 135% system font size
+            ),
+            child: child!,
+          ),
           home: const _Home(),
         ),
       );
