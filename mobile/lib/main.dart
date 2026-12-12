@@ -11,12 +11,20 @@ import 'widgets/common.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final sw = Stopwatch()..start();
   if (!Config.isConfigured) {
     runApp(const _NotConfigured());
     return;
   }
   await Supabase.initialize(url: Config.supabaseUrl, publishableKey: Config.supabaseAnonKey);
-  runApp(MediMatchApp(auth: AuthController()));
+  debugPrint('✅ [MediMatch] Supabase initialized in ${sw.elapsedMilliseconds}ms');
+
+  final auth = AuthController();
+  auth.addListener(() {
+    debugPrint('🔐 [AuthState] loading=${auth.loading} signedIn=${auth.signedIn} role=${auth.profile?.role}');
+  });
+
+  runApp(MediMatchApp(auth: auth));
 }
 
 class MediMatchApp extends StatelessWidget {
