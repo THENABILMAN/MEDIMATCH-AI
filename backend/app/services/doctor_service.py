@@ -319,7 +319,13 @@ def get_credential_url(credential_id: str, user_id: str, is_admin: bool) -> dict
 
 def get_verification_history(user_id: str) -> list[dict[str, Any]]:
     """Returns status events for the doctor's timeline, without exposing which admin acted."""
-    doctor = get_doctor_profile_by_user_id(user_id)
+    try:
+        doctor = get_doctor_profile_by_user_id(user_id)
+    except HTTPException as e:
+        # No profile yet means nothing has happened to it yet
+        if e.status_code == status.HTTP_404_NOT_FOUND:
+            return []
+        raise
     client = get_supabase_admin_client()
     res = (
         client.table("audit_logs")

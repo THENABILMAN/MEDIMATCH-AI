@@ -584,7 +584,13 @@ def get_user_appointments(
     if role == UserRole.PATIENT:
         query = query.eq("patient_id", user_id).order("created_at", desc=True)
     elif role == UserRole.DOCTOR:
-        doctor = get_doctor_profile_by_user_id(user_id)
+        try:
+            doctor = get_doctor_profile_by_user_id(user_id)
+        except HTTPException as e:
+            # A doctor who has not filled in a profile yet simply has no visits
+            if e.status_code == status.HTTP_404_NOT_FOUND:
+                return []
+            raise
         # A doctor works through a day in serial order
         query = (
             query.eq("doctor_id", doctor.id)

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { ApiError } from './api/client'
+import { NeedsDoctorProfile } from './components/common/NeedsDoctorProfile'
 import { ProtectedRoute } from './components/common/ProtectedRoute'
 import { AppShell } from './components/layout/app-shell'
 import { Skeleton } from './components/ui/skeleton'
@@ -71,7 +72,13 @@ function PageFallback() {
 function guarded(Page: LazyExoticComponent<ComponentType>, roles: UserRole[]) {
   return (
     <ProtectedRoute allowedRoles={roles}>
-      <Page />
+      {roles.length === 1 && roles[0] === 'doctor' ? (
+        <NeedsDoctorProfile>
+          <Page />
+        </NeedsDoctorProfile>
+      ) : (
+        <Page />
+      )}
     </ProtectedRoute>
   )
 }
