@@ -39,7 +39,7 @@ function buildSchema(t: TFunction) {
 export function toProfileInput(values: DoctorProfileValues): DoctorProfileInput {
   return {
     ...values,
-    qualifications: values.qualifications
+    qualifications: (values.qualifications ?? '')
       .split(',')
       .map((item) => item.trim())
       .filter(Boolean),
@@ -49,7 +49,20 @@ export function toProfileInput(values: DoctorProfileValues): DoctorProfileInput 
 export function useDoctorProfileForm(profile: DoctorProfile | undefined) {
   const { t } = useTranslation()
   const schema = useMemo(() => buildSchema(t), [t])
-  const form = useForm<DoctorProfileValues>({ resolver: zodResolver(schema), mode: 'onTouched' })
+  // A doctor with no profile yet starts from these, so later steps are never missing a field
+  const form = useForm<DoctorProfileValues>({
+    resolver: zodResolver(schema),
+    mode: 'onTouched',
+    defaultValues: {
+      city: '',
+      clinic_name: '',
+      consultation_fee: Number.NaN,
+      years_experience: Number.NaN,
+      specialty_ids: [],
+      qualifications: '',
+      bio: '',
+    },
+  })
   const { reset } = form
 
   useEffect(() => {
