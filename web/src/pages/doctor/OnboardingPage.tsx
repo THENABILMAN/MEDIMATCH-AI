@@ -2,6 +2,7 @@ import { Check } from '@phosphor-icons/react'
 import type { MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
+import { ApiError } from '../../api/client'
 import { useMyCredentials, useMyDoctorProfile, useUpdateDoctorProfile } from '../../api/hooks'
 import { CredentialUploader } from '../../components/domain/credential-uploader'
 import { CredentialViewer } from '../../components/domain/credential-viewer'
@@ -27,7 +28,8 @@ import type { DoctorProfile } from '../../types'
 const STEPS = ['practice', 'clinical', 'documents'] as const
 type Step = (typeof STEPS)[number]
 
-function firstIncompleteStep(profile: DoctorProfile): Step {
+function firstIncompleteStep(profile: DoctorProfile | undefined): Step {
+  if (!profile) return 'practice'
   if (!profile.clinic_name || !profile.consultation_fee) return 'practice'
   if (profile.specialties.length === 0 || !profile.bio) return 'clinical'
   return 'documents'
@@ -46,7 +48,10 @@ export default function OnboardingPage() {
   const profile = useMyDoctorProfile()
   const credentials = useMyCredentials()
   const save = useUpdateDoctorProfile()
-  const form = useDoctorProfileForm(profile.data)
+  // A doctor who has just signed up has no profile yet: setup starts from an empty form
+  const noProfileYet = profile.error instanceof ApiError && profile.error.status === 404
+  const saved = noProfileYet ? undefined : profile.data
+  const form = useDoctorProfileForm(saved)
 
   if (profile.isPending || credentials.isPending) {
     return (
@@ -57,7 +62,7 @@ export default function OnboardingPage() {
       </div>
     )
   }
-  if (profile.isError) {
+  if (profile.isError && !noProfileYet) {
     return (
       <div className="page-gutter py-8">
         <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />
@@ -67,7 +72,7 @@ export default function OnboardingPage() {
 
   const documents = credentials.data ?? []
   const requested = params.get('step') as Step | null
-  const step = requested && STEPS.includes(requested) ? requested : firstIncompleteStep(profile.data)
+  const step = requested && STEPS.includes(requested) ? requested : firstIncompleteStep(saved)
   const index = STEPS.indexOf(step)
 
   async function saveAndContinue(nextStep: Step) {
@@ -77,7 +82,6 @@ export default function OnboardingPage() {
 
     // The other step's fields may still be blank, so keep their saved values
     const values = form.getValues()
-    const saved = profile.data
     try {
       await save.mutateAsync(
         toProfileInput({

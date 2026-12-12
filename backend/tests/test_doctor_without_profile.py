@@ -36,3 +36,8 @@ def test_other_errors_still_reach_the_caller(monkeypatch):
         assert e.status_code == 503
     else:
         raise AssertionError("expected 503")
+
+
+def test_credentials_are_empty_before_the_profile_exists(monkeypatch):
+    monkeypatch.setattr(doctor_service, "get_doctor_profile_by_user_id", no_profile)
+    assert doctor_service.list_my_credentials("u1", MagicMock()) == []

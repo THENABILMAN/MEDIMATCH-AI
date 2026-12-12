@@ -255,7 +255,13 @@ def add_doctor_credential(user_id: str, file_path: str, document_type: str) -> D
 
 def list_my_credentials(user_id: str, db: SyncPostgrestClient) -> list[DoctorCredentialRead]:
     """Lists the doctor's own uploaded credential records, newest first, as the caller."""
-    doctor = get_doctor_profile_by_user_id(user_id)
+    try:
+        doctor = get_doctor_profile_by_user_id(user_id)
+    except HTTPException as e:
+        # No profile yet means nothing uploaded yet
+        if e.status_code == status.HTTP_404_NOT_FOUND:
+            return []
+        raise
     res = (
         db.table("doctor_credentials")
         .select("*")
