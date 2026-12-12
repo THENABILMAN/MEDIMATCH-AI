@@ -12,6 +12,20 @@ import 'widgets/common.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final sw = Stopwatch()..start();
+
+  ErrorWidget.builder = (FlutterErrorDetails details) => Material(
+        color: const Color(0xFF1E1B4B),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              '⚠️ Test Branch Widget Error:\n\n${details.exceptionAsString()}',
+              style: const TextStyle(color: Colors.amberAccent, fontSize: 14),
+            ),
+          ),
+        ),
+      );
+      
   if (!Config.isConfigured) {
     runApp(const _NotConfigured());
     return;
