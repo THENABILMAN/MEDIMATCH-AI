@@ -37,7 +37,9 @@ class MediMatchApp extends StatelessWidget {
         auth: auth,
         child: MaterialApp(
           title: 'MediMatch',
-          debugShowCheckedModeBanner: false,
+          debugShowCheckedModeBanner: true, // Show DEBUG ribbon
+          debugShowMaterialGrid: true,      // Overlay pixel alignment grid
+          showPerformanceOverlay: true,     // Live GPU/UI FPS graphs at top
           theme: buildTheme(),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
