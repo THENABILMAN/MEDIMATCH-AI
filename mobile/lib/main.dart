@@ -106,9 +106,24 @@ class _AdminNotice extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         body: EmptyView(
           icon: Icons.admin_panel_settings_outlined,
-          title: 'Admin tools are on the web',
-          body: 'Verifying doctors, specialties and audit logs are in the MediMatch website.',
-          action: OutlinedButton(onPressed: AuthScope.of(context).signOut, child: const Text('Sign out')),
+          title: 'Admin Mobile Sandbox',
+          body: 'Full audit logs are on the web, or preview a shell below:',
+          action: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PatientShell()),
+                ),
+                child: const Text('Preview Patient View'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: AuthScope.of(context).signOut,
+                child: const Text('Sign out'),
+              ),
+            ],
+          ),
         ),
       );
 }
