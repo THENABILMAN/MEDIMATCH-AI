@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "MediMatch AI"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: Literal["development", "production"] = "development"
+    # Also write the JSON logs to this file, such as logs/api.log. Unset writes only to the console
+    LOG_FILE: str | None = None
 
     # Supabase Configuration
     SUPABASE_URL: str = Field(default="", description="Supabase project URL")

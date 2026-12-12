@@ -98,8 +98,25 @@ async def _validation_error(_request: Request, exc: RequestValidationError) -> J
     return JSONResponse(status_code=422, content=_error_body(422, jsonable_encoder(errors)))
 
 
+def where_it_failed(exc: BaseException, depth: int = 6) -> str:
+    """The last few places in our own code the error passed through, as file:line in function.
+
+    Only code locations, never values, so no patient text reaches the log.
+    """
+    root = Path(__file__).resolve().parent.parent
+    places = []
+    tb = exc.__traceback__
+    while tb is not None:
+        path = Path(tb.tb_frame.f_code.co_filename).resolve()
+        if root in path.parents and "site-packages" not in path.parts:
+            name = path.relative_to(root).as_posix()
+            places.append(f"{name}:{tb.tb_lineno} in {tb.tb_frame.f_code.co_name}")
+        tb = tb.tb_next
+    return " <- ".join(reversed(places[-depth:])) or "outside the app"
+
+
 async def _unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
-    logger.error(f"Unhandled {type(exc).__name__}")
+    logger.error(f"Unhandled {type(exc).__name__} at {where_it_failed(exc)}")
     return JSONResponse(
         status_code=500,
         content=_error_body(500, "Something went wrong on our side. Please try again."),
@@ -108,7 +125,7 @@ async def _unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    configure_logging()
+    configure_logging(settings.LOG_FILE)
     if settings.ENVIRONMENT == "production" and not settings.CRISIS_HELPLINES:
         logger.warning(
             "CRISIS_HELPLINES is empty, so crisis messages show only the emergency number"

@@ -85,3 +85,6 @@ web/test-results/
 
 # Local backups of live data
 backups/
+
+# API log files
+backend/logs/
