@@ -67,8 +67,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setNotice(error instanceof Error ? error.message : String(error))
         }
       }
-      // A doctor may have invited this Gmail as a chamber assistant. Linking happens here, once a sign in
-      if (me.role === 'patient' || me.role === 'assistant') {
+      // This Gmail may have been invited as a chamber assistant or to run a pharmacy. Linking happens here, once a sign in
+      if (me.role === 'patient' || me.role === 'assistant' || me.role === 'pharmacy') {
         try {
           const claimed = await api.assistants.claim()
           if (claimed.role !== me.role) me = await api.auth.getMe()

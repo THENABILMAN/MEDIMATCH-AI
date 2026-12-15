@@ -32,6 +32,7 @@ from app.api.v1 import (
     desk,
     doctors,
     health,
+    pharmacy,
     recommendations,
     records,
     users,
@@ -220,6 +221,12 @@ def create_app() -> FastAPI:
         chamber.router,
         chamber.assistant_router,
         desk.router,
+        pharmacy.prescriptions_router,
+        pharmacy.catalogue_router,
+        pharmacy.cart_router,
+        pharmacy.orders_router,
+        pharmacy.router,
+        pharmacy.admin_router,
     ):
         application.include_router(router, responses=ERROR_RESPONSES)
 

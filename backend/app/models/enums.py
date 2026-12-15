@@ -6,6 +6,8 @@ class UserRole(str, Enum):
     DOCTOR = "doctor"
     # Runs a doctor's chamber day and chats with patients. Never sees medical records
     ASSISTANT = "assistant"
+    # Packs and delivers medicine orders. Sees only the prescriptions in orders sent to it
+    PHARMACY = "pharmacy"
     ADMIN = "admin"
 
 

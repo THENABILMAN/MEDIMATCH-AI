@@ -26,6 +26,16 @@ const AccountPage = lazy(() => import('./pages/patient/AccountPage'))
 const MyRecordsPage = lazy(() => import('./pages/patient/MyRecordsPage'))
 const RecordPage = lazy(() => import('./pages/patient/RecordPage'))
 const MessagesPage = lazy(() => import('./pages/patient/MessagesPage'))
+const MedicinesPage = lazy(() => import('./pages/patient/MedicinesPage'))
+const PrescriptionPage = lazy(() => import('./pages/patient/PrescriptionPage'))
+const CartPage = lazy(() => import('./pages/patient/CartPage'))
+const CheckoutPage = lazy(() => import('./pages/patient/CheckoutPage'))
+const OrderPage = lazy(() => import('./pages/patient/OrderPage'))
+const PharmacyOrdersPage = lazy(() => import('./pages/pharmacy/PharmacyOrdersPage'))
+const PharmacyOrderPage = lazy(() => import('./pages/pharmacy/PharmacyOrderPage'))
+const PharmacyMedicinesPage = lazy(() => import('./pages/pharmacy/PharmacyMedicinesPage'))
+const PharmacySettingsPage = lazy(() => import('./pages/pharmacy/PharmacySettingsPage'))
+const AdminPharmaciesPage = lazy(() => import('./pages/admin/AdminPharmaciesPage'))
 const AssistantsPage = lazy(() => import('./pages/doctor/AssistantsPage'))
 const TodayPage = lazy(() => import('./pages/assistant/TodayPage'))
 const DaysPage = lazy(() => import('./pages/assistant/DaysPage'))
@@ -108,7 +118,19 @@ export function App() {
                     <Route path="/records" element={guarded(MyRecordsPage, ['patient'])} />
                     <Route path="/records/:id" element={guarded(RecordPage, ['patient'])} />
                     <Route path="/messages/:threadId?" element={guarded(MessagesPage, ['patient'])} />
-                    <Route path="/account" element={guarded(AccountPage, ['patient', 'doctor', 'assistant', 'admin'])} />
+                    <Route path="/account" element={guarded(AccountPage, ['patient', 'doctor', 'assistant', 'pharmacy', 'admin'])} />
+
+                    <Route path="/medicines" element={guarded(MedicinesPage, ['patient'])} />
+                    <Route path="/medicines/prescriptions/:prescriptionId" element={guarded(PrescriptionPage, ['patient'])} />
+                    <Route path="/medicines/records/:recordId" element={guarded(PrescriptionPage, ['patient'])} />
+                    <Route path="/medicines/cart" element={guarded(CartPage, ['patient'])} />
+                    <Route path="/medicines/checkout" element={guarded(CheckoutPage, ['patient'])} />
+                    <Route path="/medicines/orders/:id" element={guarded(OrderPage, ['patient'])} />
+
+                    <Route path="/pharmacy" element={guarded(PharmacyOrdersPage, ['pharmacy'])} />
+                    <Route path="/pharmacy/orders/:id" element={guarded(PharmacyOrderPage, ['pharmacy'])} />
+                    <Route path="/pharmacy/medicines" element={guarded(PharmacyMedicinesPage, ['pharmacy'])} />
+                    <Route path="/pharmacy/settings" element={guarded(PharmacySettingsPage, ['pharmacy'])} />
 
                     <Route path="/assistant" element={guarded(TodayPage, ['assistant'])} />
                     <Route path="/assistant/days" element={guarded(DaysPage, ['assistant'])} />
@@ -133,6 +155,7 @@ export function App() {
                     <Route path="/admin/patients" element={guarded(AdminPatientsPage, ['admin'])} />
                     <Route path="/admin/billing" element={guarded(AdminBillingPage, ['admin'])} />
                     <Route path="/admin/payments" element={guarded(AdminPaymentsPage, ['admin'])} />
+                    <Route path="/admin/pharmacies" element={guarded(AdminPharmaciesPage, ['admin'])} />
                     <Route path="/admin/specialties" element={guarded(AdminSpecialtiesPage, ['admin'])} />
                     <Route path="/admin/audit-logs" element={guarded(AdminAuditLogsPage, ['admin'])} />
 

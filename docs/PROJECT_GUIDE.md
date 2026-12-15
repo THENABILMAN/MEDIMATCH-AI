@@ -98,6 +98,7 @@ python backend/scripts/chat_cli.py
 docker compose up -d mongo
 ollama pull hf.co/gpustack/bge-m3-GGUF:Q8_0
 ollama create medimatch -f backend/models/Modelfile
+ollama pull qwen3-vl:4b-instruct-q4_K_M   # Reads prescription photos
 
 # Rebuild the vector index, or only retry failed doctors
 python backend/scripts/reindex_all.py
@@ -114,6 +115,12 @@ python backend/scripts/make_partner_doctors.py --dry-run
 python backend/scripts/make_partner_doctors.py
 python backend/scripts/make_partner_doctors.py --top-up   # A weekly plan for any partner without one. start.ps1 runs it
 python backend/scripts/make_partner_doctors.py --undo
+
+# Collect the pharmacy's product names and prices into "pharmacy db/", which is never committed, then import them
+python backend/scripts/fetch_pharmacy_catalog.py
+python backend/scripts/import_pharmacy.py --dry-run
+python backend/scripts/import_pharmacy.py --file lazzpharma_data/products.csv   # The owner's full list, also never committed
+python backend/scripts/import_pharmacy.py --staff someone@gmail.com   # Also invites who runs the pharmacy
 
 # Import the owner's doctor directory from "doctor db/", which is private and never committed
 python backend/scripts/import_directory.py --dry-run
@@ -290,6 +297,15 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
   - Patients message the chamber of a doctor they have a serial with; the assistant answers and the doctor reads. Chats refresh every few seconds. Partner and directory doctors have no account, so they have no chat
   - Routes: `GET|POST /doctors/me/assistants`, `DELETE /doctors/me/assistants/{id}`, `POST /assistant/claim`, `GET /assistant/doctors`, `/chamber/{doctor_id}/days/{day}` and `/status`, `/chamber/{doctor_id}/serial-days|closures`, `POST /chamber/appointments/{id}/move|reschedule|complete|no-show|cancel`, `/desk/threads`, `/desk/unread`, `/desk/inbox/{doctor_id}`, `/desk/threads/{id}/messages`. Web: `/doctor/assistants`, `/doctor/messages`, `/assistant`, `/assistant/days`, `/assistant/messages`, `/messages`. Mobile: an assistant app with Today, Days and Messages, and the chamber status and chat on a patient's visits
   - 1006 backend tests on local Supabase, 84 Vitest, 171 Playwright and 32 Flutter tests pass
+- [x] **Phase 5m: Medicines From a Prescription**
+  - Migrations `00024` (`pharmacy` role) and `00025`: `pharmacies`, `pharmacy_staff` (invites by Gmail), `pharmacy_medicines`, `prescriptions`, `cart_items`, `medicine_orders`, `medicine_order_items` and the private `prescriptions` bucket, with RLS. `find_medicines`, `place_medicine_order` and `step_medicine_order` are for the service role only
+  - A patient uploads a prescription photo or opens a record a MediMatch doctor sent. `qwen3-vl:4b` reads the lines on our own computer, then Python rules in `medicine_rules.py` match them to the pharmacy's products and work out quantities. Only an exact name, strength and form is preselected; anything else the patient must choose, and an unclear dose gives no quantity
+  - The patient changes quantities and brands (same generic, strength and form only), removes or adds medicines, gives an address, and pays cash on delivery or by bKash or Nagad. An order needs a prescription, and its total must match what the patient saw
+  - The pharmacy compares the photo with the order, then accepts, packs, sends and delivers, or turns it down with a reason. A paid order that stops is listed until its refund is recorded
+  - Lazz Pharma is the first pharmacy: 10,538 medicines with names, makers and prices only, no pictures, logo or descriptions. Cosmetics and food are left out, and a shop label such as "food supplement" never makes two products the same medicine. Patients are told the project is not connected to the real shop. The owner runs it
+  - Routes: `/prescriptions`, `/medicines`, `/cart`, `/orders`, `/pharmacy/...`, `/admin/pharmacies`. Web: `/medicines`, `/medicines/prescriptions/:id`, `/medicines/records/:id`, `/medicines/cart`, `/medicines/checkout`, `/medicines/orders/:id`, `/pharmacy`, `/pharmacy/orders/:id`, `/pharmacy/medicines`, `/pharmacy/settings`, `/admin/pharmacies`. Not on mobile yet. Both migrations and the medicines are on the live project
+  - The reader was tried on three pages in handwriting fonts: 5 of 6 medicines matched exactly and the sixth was left for the patient to choose. Real doctors' handwriting has not been tested
+  - 1106 backend tests on local Supabase, 93 Vitest and 213 Playwright tests pass
 - [ ] **Phase 6: Mobile App & Production Deployment**
   - [x] Flutter app in `mobile/` (Flutter 3.50, `material_ui`): patients chat with Medi, see emergency and crisis alerts, find doctors, book, and manage appointments; doctors manage appointments, open times and their practice profile. Admins use the web
   - [x] Same API and Supabase sign-in as the web app, same black and white design with violet for AI, MediMatch launcher icon. Directory doctors show "Not yet verified" and cannot be booked
@@ -300,6 +316,10 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
 ---
 
 ## Decisions Log
+- **2026-12-16**: On the owner's instruction, patients order medicines from a prescription photo, with Lazz Pharma as the first pharmacy. The AI only reads the page. It never suggests or changes a medicine, the patient confirms every line, and the pharmacy checks the photo before accepting, so rule 3 still holds.
+- **2026-12-16**: Which product a line means is decided by rules, not the model, because the model's own "is this clear" answer was always the same. `qwen3-vl:4b` was chosen over the chat model by test, because the chat model lost names and durations.
+- **2026-12-16**: One pharmacy an order, and the order keeps its own names and prices, so a later price change never rewrites what was bought. A transaction ID cannot pay for both an order and a visit.
+- **2026-12-16**: The pharmacy sees the prescription, name, phone and address of its own orders only. A Gmail with patient history cannot run a pharmacy, as with chamber assistants.
 - **2026-12-11**: The database is about 300 ms away, so the API remembers a checked sign-in for up to a minute and a profile for 15 seconds, forgetting the profile on any role or profile change. Requests share one connection pool, independent reads run together, and read paths free expired deposit holds at most every 30 seconds. Tests turn all of this off.
 - **2026-12-11**: Closing a patient account now also removes its Google link (migration `00023`). Before, the Gmail stayed linked to the banned account, so signing in with it again failed with "User is banned" and the address stayed stored. The Gmail can now make a new, empty account.
 - **2026-12-11**: On the owner's instruction, doctors add chamber assistants by Gmail. Assistants never see medical records or payments, because running the queue does not need them. A Gmail that already has patient history cannot become an assistant, so one account never mixes the two.

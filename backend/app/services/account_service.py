@@ -85,6 +85,39 @@ def _has_upcoming_appointment(client: Any, user_id: str) -> bool:
     return bool(res.data)
 
 
+def _has_active_order(client: Any, user_id: str) -> bool:
+    res = (
+        client.table("medicine_orders")
+        .select("id")
+        .eq("patient_id", user_id)
+        .or_("status.in.(placed,accepted,packed,on_the_way),payment_status.eq.refund_due")
+        .limit(1)
+        .execute()
+    )
+    return bool(res.data)
+
+
+def _erase_medicine_data(client: Any, user_id: str) -> None:
+    """Removes prescription photos and the cart, and the person's details from old orders.
+
+    The orders stay, so the pharmacy's own sales record is kept.
+    """
+    photos = client.table("prescriptions").select("file_path").eq("patient_id", user_id).execute()
+    paths = [p["file_path"] for p in photos.data or []]
+    if paths:
+        client.storage.from_("prescriptions").remove(paths)
+    client.table("prescriptions").delete().eq("patient_id", user_id).execute()
+    client.table("cart_items").delete().eq("patient_id", user_id).execute()
+    client.table("medicine_orders").update(
+        {
+            "recipient_name": DELETED_PATIENT_NAME,
+            "phone": "01300000000",
+            "address": "Removed when the account was closed",
+            "note": None,
+        }
+    ).eq("patient_id", user_id).execute()
+
+
 @forgets_profiles
 def anonymize_patient_account(user_id: str, role: UserRole) -> dict[str, Any]:
     """Closes a patient account while keeping doctors' appointment records intact.
@@ -103,6 +136,12 @@ def anonymize_patient_account(user_id: str, role: UserRole) -> dict[str, Any]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Cancel your upcoming appointments before closing your account.",
+        )
+
+    if _has_active_order(client, user_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Wait for your medicine order to finish, or cancel it, before closing your account.",
         )
 
     # Identity first: if this fails, nothing has been erased and the patient can retry
@@ -130,6 +169,7 @@ def anonymize_patient_account(user_id: str, role: UserRole) -> dict[str, Any]:
         logger.error(f"Could not remove sign-in links for {user_id}: {type(e).__name__}")
 
     _erase_chat_data(client, user_id)
+    _erase_medicine_data(client, user_id)
     client.table("profiles").update(
         {
             "full_name": DELETED_PATIENT_NAME,

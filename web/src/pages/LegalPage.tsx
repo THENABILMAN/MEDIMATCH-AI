@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { EMERGENCY_NUMBER } from '../lib/constants'
 
 const SECTIONS = {
-  privacy: ['stored', 'providers', 'retention', 'emergency', 'closing'],
+  privacy: ['stored', 'providers', 'retention', 'medicines', 'emergency', 'closing'],
   terms: ['service', 'emergency', 'assistant', 'doctors', 'billing', 'appointments', 'account'],
 } as const
 

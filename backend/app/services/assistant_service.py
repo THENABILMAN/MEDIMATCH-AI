@@ -29,6 +29,8 @@ PATIENT_HISTORY = {
     "medical_records": "patient_id",
     "desk_threads": "patient_id",
     "conversations": "patient_id",
+    "medicine_orders": "patient_id",
+    "prescriptions": "patient_id",
 }
 
 
@@ -150,6 +152,13 @@ def remove(doctor_user_id: str, invite_id: str) -> list[AssistantRow]:
     return list_assistants(doctor_user_id)
 
 
+def has_patient_history(client: Any, user_id: str) -> bool:
+    return any(
+        client.table(table).select("id").eq(column, user_id).limit(1).execute().data
+        for table, column in PATIENT_HISTORY.items()
+    )
+
+
 @forgets_profiles
 def claim(user: UserMeResponse) -> ClaimResult:
     """Links the invites for this account's email. Called after every sign in, so it is cheap."""
@@ -169,13 +178,12 @@ def claim(user: UserMeResponse) -> ClaimResult:
         return ClaimResult(role=user.role.value, linked=0)
 
     if user.role == UserRole.PATIENT:
-        for table, column in PATIENT_HISTORY.items():
-            if client.table(table).select("id").eq(column, user.id).limit(1).execute().data:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="This Gmail already has a patient account, so it can't be an assistant. "
-                    "Ask the doctor to invite another Gmail.",
-                )
+        if has_patient_history(client, user.id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This Gmail already has a patient account, so it can't be an assistant. "
+                "Ask the doctor to invite another Gmail.",
+            )
         client.table("profiles").update({"role": UserRole.ASSISTANT.value}).eq("id", user.id).eq(
             "role", UserRole.PATIENT.value
         ).execute()

@@ -10,6 +10,7 @@ from app.api.v1 import (
     desk,
     doctors,
     health,
+    pharmacy,
     recommendations,
     records,
     users,
@@ -29,3 +30,9 @@ api_router.include_router(records.router)
 api_router.include_router(chamber.router)
 api_router.include_router(chamber.assistant_router)
 api_router.include_router(desk.router)
+api_router.include_router(pharmacy.prescriptions_router)
+api_router.include_router(pharmacy.cart_router)
+api_router.include_router(pharmacy.orders_router)
+api_router.include_router(pharmacy.catalogue_router)
+api_router.include_router(pharmacy.router)
+api_router.include_router(pharmacy.admin_router)

@@ -98,6 +98,32 @@ const SCREENS: Screen[] = [
   { name: 'assistant-days', path: '/assistant/days', options: { role: 'assistant' }, ready: heading(/Coming days/i) },
   { name: 'assistant-messages', path: '/assistant/messages', options: { role: 'assistant' }, ready: heading(/Chat with Demo Patient Karim/i) },
   { name: 'messages', path: '/messages', ready: heading(/Chamber of Dr. Tanvir Hasan/i) },
+  { name: 'medicines', path: '/medicines', ready: heading('Your orders'), act: async (page) => {
+    await expect(page.getByText('Order 1001')).toBeVisible()
+  } },
+  { name: 'medicines-empty', path: '/medicines', options: { empty: true }, ready: heading(/No orders yet/i) },
+  { name: 'prescription', path: '/medicines/prescriptions/rx1', ready: heading(/Zimax/i), act: async (page) => {
+    await expect(page.getByRole('img', { name: /prescription/i })).toBeVisible()
+  } },
+  { name: 'cart', path: '/medicines/cart', ready: heading('Your cart'), act: async (page) => {
+    await expect(page.getByText('Napa 500 mg')).toBeVisible()
+  } },
+  { name: 'cart-empty', path: '/medicines/cart', options: { empty: true }, ready: heading(/cart is empty/i) },
+  { name: 'checkout', path: '/medicines/checkout', ready: heading(/How will you pay/i) },
+  { name: 'order', path: '/medicines/orders/o1', ready: heading(/Order 1001/i) },
+  { name: 'pharmacy-orders', path: '/pharmacy', options: { role: 'pharmacy' }, ready: heading('Lazz Pharma'), act: async (page) => {
+    await expect(page.getByText('Order 1001')).toBeVisible()
+  } },
+  { name: 'pharmacy-order', path: '/pharmacy/orders/o1', options: { role: 'pharmacy' }, ready: heading(/Order 1001/i), act: async (page) => {
+    await expect(page.getByRole('img', { name: /prescription/i })).toBeVisible()
+  } },
+  { name: 'pharmacy-medicines', path: '/pharmacy/medicines', options: { role: 'pharmacy' }, ready: heading('Medicines'), act: async (page) => {
+    await expect(page.getByRole('table')).toBeVisible()
+  } },
+  { name: 'pharmacy-settings', path: '/pharmacy/settings', options: { role: 'pharmacy' }, ready: heading('Lazz Pharma'), act: async (page) => {
+    await expect(page.getByLabel(/Delivery fee/)).toHaveValue('60')
+  } },
+  { name: 'admin-pharmacies', path: '/admin/pharmacies', options: { role: 'admin' }, ready: heading('Lazz Pharma') },
   { name: 'admin-queue', path: '/admin/queue?doctor=p1', options: { role: 'admin' }, ready: heading(/Dr. Jamil Pending/i) },
   { name: 'admin-doctors', path: '/admin/doctors', options: { role: 'admin' }, ready: heading(/^Doctors$/i), act: async (page) => {
     await expect(page.getByRole('table')).toBeVisible()

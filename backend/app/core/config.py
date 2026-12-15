@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     # Local models from Hugging Face, served by Ollama
     OLLAMA_URL: str = "http://localhost:11434"
     LLM_MODEL: str = Field(default="medimatch", description="Built from backend/models/Modelfile")
+    # Reads prescription photos. Chosen by test: it copied every name and duration from three kinds
+    # of handwriting, where the chat model lost some of both
+    VISION_MODEL: str = "qwen3-vl:4b-instruct-q4_K_M"
     LLM_TEMPERATURE: float = Field(default=0.8, ge=0, le=2, description="For the reply")
     LLM_TIMEOUT_SECONDS: float = Field(
         default=120.0, gt=0, description="Covers loading the model the first time"
@@ -116,6 +119,9 @@ class Settings(BaseSettings):
     MAX_ACTIVE_BOOKINGS: int = Field(default=5, ge=1)
     # How many days ahead a patient can take a serial
     SERIAL_DAYS_AHEAD: int = Field(default=14, ge=1, le=60)
+
+    # Medicine orders one patient can have on the way
+    MAX_ACTIVE_ORDERS: int = Field(default=5, ge=1)
 
     # Credential uploads, and the largest request of any kind
     MAX_UPLOAD_BYTES: int = Field(default=10 * 1024 * 1024, ge=1)

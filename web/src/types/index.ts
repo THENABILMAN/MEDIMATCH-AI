@@ -1,4 +1,4 @@
-export type UserRole = 'patient' | 'doctor' | 'assistant' | 'admin'
+export type UserRole = 'patient' | 'doctor' | 'assistant' | 'pharmacy' | 'admin'
 export type VerificationStatus = 'pending' | 'approved' | 'rejected' | 'suspended'
 export type AppointmentStatus = 'pending_payment' | 'booked' | 'cancelled' | 'completed' | 'no_show'
 
@@ -503,4 +503,142 @@ export interface DeskMessage {
   sender_name: string | null
   body: string
   created_at: string
+}
+/* Medicines delivered by a pharmacy */
+
+export interface Pharmacy {
+  id: string
+  name: string
+  address?: string | null
+  phone?: string | null
+  is_open: boolean
+  delivery_fee_bdt: number
+  /** Null when the pharmacy takes cash on delivery only */
+  payment_number?: string | null
+}
+
+export interface PharmacyMedicine {
+  id: string
+  name: string
+  generic_name?: string | null
+  strength?: string | null
+  form?: string | null
+  manufacturer?: string | null
+  /** For one tablet or capsule, or one bottle, tube or pack of anything else */
+  price_bdt: number
+  in_stock: boolean
+}
+
+/** One prescribed medicine, with the pharmacy's products that could be it */
+export interface ReadLine {
+  written: string
+  name: string
+  strength: string
+  form: string
+  dose: string
+  duration: string
+  /** "sure" is preselected. "check" must be chosen by the patient. "none" has no options */
+  match: 'sure' | 'check' | 'none'
+  options: PharmacyMedicine[]
+  /** Null when the dose or duration was not clear */
+  quantity: number | null
+}
+
+export interface PrescriptionRead {
+  id: string
+  created_at: string
+  was_read: boolean
+  lines: ReadLine[]
+}
+
+export interface CartAdd {
+  medicine_id: string
+  quantity: number
+  prescription_id?: string | null
+  record_id?: string | null
+}
+
+export interface CartItem {
+  medicine: PharmacyMedicine
+  quantity: number
+  prescription_id?: string | null
+  record_id?: string | null
+  line_total_bdt: number
+}
+
+export interface Cart {
+  pharmacy: Pharmacy | null
+  items: CartItem[]
+  subtotal_bdt: number
+  delivery_fee_bdt: number
+  total_bdt: number
+  has_prescription: boolean
+}
+
+export type OrderStatus = 'placed' | 'accepted' | 'packed' | 'on_the_way' | 'delivered' | 'rejected' | 'cancelled'
+export type OrderPaymentStatus = 'on_delivery' | 'checking' | 'paid' | 'not_paid' | 'refund_due' | 'refunded'
+export type OrderView = 'new' | 'active' | 'refunds' | 'done'
+export type OrderStep = 'accept' | 'pack' | 'send' | 'deliver'
+
+export interface OrderInput {
+  recipient_name: string
+  phone: string
+  address: string
+  note: string
+  expected_total_bdt: number
+  payment: PaymentSubmission | null
+}
+
+export interface MedicineOrder {
+  id: string
+  order_no: number
+  status: OrderStatus
+  pharmacy: Pharmacy
+  recipient_name: string
+  phone: string
+  address: string
+  note?: string | null
+  items: {
+    id: string
+    name: string
+    generic_name?: string | null
+    strength?: string | null
+    form?: string | null
+    unit_price_bdt: number
+    quantity: number
+    prescription_id?: string | null
+    record_id?: string | null
+  }[]
+  subtotal_bdt: number
+  delivery_fee_bdt: number
+  total_bdt: number
+  payment_method: 'cash' | PaymentMethod
+  payment_status: OrderPaymentStatus
+  sender_number?: string | null
+  transaction_id?: string | null
+  refund_transaction_id?: string | null
+  closed_reason?: string | null
+  placed_at: string
+  accepted_at?: string | null
+  packed_at?: string | null
+  sent_at?: string | null
+  closed_at?: string | null
+}
+
+export interface PharmacyOrder extends MedicineOrder {
+  /** What was prescribed, for the pharmacist to compare with the order */
+  sources: { kind: 'photo' | 'record'; id: string; doctor_name?: string | null; written_at?: string | null; lines: string[] }[]
+}
+
+export interface PharmacySettings {
+  is_open: boolean
+  delivery_fee_bdt: number
+  address: string
+  phone: string
+  payment_number: string
+}
+
+export interface AdminPharmacy extends Pharmacy {
+  medicine_count: number
+  staff: AssistantRow[]
 }

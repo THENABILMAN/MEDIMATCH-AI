@@ -13,6 +13,9 @@ What personal data the backend holds, where it goes, and how long it stays. This
 | Symptoms and emergency flag | `patient_symptom_sessions` | Same as messages |
 | Appointments | `appointments` | Kept as records of care. A closed account shows as "Deleted Patient" |
 | Doctor credentials | `doctor_credentials`, private bucket | No deletion path yet |
+| Prescription photos and the lines read from them | `prescriptions`, private bucket | Patient closes the account. The photo is read by a model on our own computer and is seen by the patient and the pharmacy they order from |
+| Medicine orders, with name, phone and address | `medicine_orders` | Kept as records of sale. Closing the account erases the name, phone and address, and waits until no order is on its way |
+| Medicine cart | `cart_items` | The order is placed, or the patient closes the account |
 | Doctor billing plan and charges | `doctor_billing_plans`, `billing_charges` | Kept as financial records. They hold no patient details beyond the appointment id |
 | Audit events | `audit_logs` | Kept. Entries hold ids and field names, not names, emails or phone numbers |
 

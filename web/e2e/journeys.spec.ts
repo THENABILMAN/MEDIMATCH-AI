@@ -453,3 +453,96 @@ test('search shows which doctors are verified', async ({ page }) => {
   await expect(page.getByRole('link', { name: /Dr. Kazi Ahmed/ })).toContainText('Verified')
 })
 
+
+test('a patient orders medicines from a prescription photo', async ({ page }) => {
+  const backend = await setup(page)
+  backend.shop.cart = []
+  await page.goto('/medicines')
+  await page.getByLabel('Add prescription photo').setInputFiles({ name: 'rx.png', mimeType: 'image/png', buffer: Buffer.from('photo') })
+  await expect(page).toHaveURL(/\/medicines\/prescriptions\/rx1/)
+
+  // The exact match is chosen already. The other one waits for the patient
+  await expect(page.getByRole('radio', { name: /Napa 500 mg/ })).toBeChecked()
+  await expect(page.getByRole('button', { name: /Add 1 medicine to cart/ })).toBeDisabled()
+  await expect(page.getByRole('radio', { name: /Zimax 200 mg/ })).toBeDisabled()
+  await page.getByRole('radio', { name: /Zimax 500 mg/ }).click()
+  await page.getByRole('button', { name: 'Add 2 medicines to cart' }).click()
+
+  await expect(page).toHaveURL(/\/medicines\/cart/)
+  const napa = page.getByLabel('Quantity of Napa 500 mg')
+  await expect(napa).toHaveValue('15')
+  await napa.fill('10')
+  await napa.press('Enter')
+  await expect(page.getByText('৳192')).toBeVisible()
+  await page.getByRole('button', { name: 'Other brands of Napa 500 mg' }).click()
+  await page.getByRole('button', { name: 'Use Ace 500 mg instead' }).click()
+  await expect(page.getByLabel('Quantity of Ace 500 mg')).toHaveValue('10')
+  await page.getByRole('button', { name: 'Remove Zimax 500 mg' }).click()
+  await expect(page.getByText('Zimax 500 mg')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Continue to delivery' }).click()
+
+  // The order is not sent without an address
+  await page.getByRole('button', { name: /Place order/ }).click()
+  await expect(page.getByText('Enter the full address, so the delivery can find you.')).toBeVisible()
+  await page.getByLabel('Full address').fill('House 12, Road 5, Dhanmondi, Dhaka')
+  await page.getByRole('button', { name: /Place order/ }).click()
+  await expect(page).toHaveURL(/\/medicines\/orders\//)
+  await expect(page.getByText('Waiting for the pharmacy')).toBeVisible()
+  expect(backend.shop.orders[0].items.map((item) => [item.name, item.quantity])).toEqual([['Ace', 10]])
+  expect(backend.shop.orders[0].payment_method).toBe('cash')
+})
+
+test('quick presses in the cart all count on a slow connection', async ({ page }) => {
+  const backend = await setup(page)
+  await page.goto('/medicines/cart')
+  const quantity = page.getByLabel('Quantity of Napa 500 mg')
+  await expect(quantity).toHaveValue('15')
+  backend.delayMs = 400
+  const more = page.getByRole('button', { name: 'One more Napa 500 mg' })
+  for (let press = 0; press < 4; press += 1) {
+    await more.click()
+    await page.waitForTimeout(250)
+  }
+  await expect(quantity).toHaveValue('19')
+  await expect.poll(() => backend.shop.cart.find((item) => item.id === 'm-napa')?.quantity).toBe(19)
+  await expect(page.getByText('৳22.80')).toBeVisible()
+  await expect(quantity).toHaveValue('19')
+})
+
+test('paying for an order online still needs the address', async ({ page }) => {
+  const backend = await setup(page)
+  await page.goto('/medicines/checkout')
+  await page.getByRole('radio', { name: /bKash or Nagad/ }).click()
+  await page.getByLabel('Your bKash number').fill('01712345678')
+  await page.getByRole('textbox', { name: 'Transaction ID' }).fill('9AB7CD21EF')
+  await page.getByRole('button', { name: /Place order/ }).click()
+  await expect(page.getByText('Enter the full address, so the delivery can find you.')).toBeVisible()
+  expect(backend.shop.orders).toHaveLength(1)
+  await page.getByLabel('Full address').fill('House 12, Road 5, Dhanmondi, Dhaka')
+  await page.getByRole('button', { name: /Place order/ }).click()
+  await expect(page.getByText('The pharmacy is checking your payment')).toBeVisible()
+})
+
+test('the pharmacy checks an order and takes it to the door', async ({ page }) => {
+  await setup(page, { role: 'pharmacy' })
+  await page.goto('/pharmacy')
+  await page.getByRole('link', { name: /Order 1001/ }).click()
+  await expect(page.getByText('Added by the patient')).toHaveCount(0)
+  for (const name of ['Accept order', 'Mark as packed', 'Send for delivery', /Delivered, ৳[\d,]+ collected/]) {
+    await page.getByRole('button', { name }).click()
+  }
+  await expect(page.getByText('Delivered', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Turn down' })).toHaveCount(0)
+})
+
+test('turning an order down needs a reason', async ({ page }) => {
+  const backend = await setup(page, { role: 'pharmacy' })
+  await page.goto('/pharmacy/orders/o1')
+  await page.getByRole('button', { name: 'Turn down' }).click()
+  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'))
+  await dialog.getByRole('button', { name: 'Turn down' }).click()
+  expect(backend.shop.orders[0].status).toBe('placed')
+  await dialog.getByLabel('Reason').fill('The prescription is not clear')
+  await dialog.getByRole('button', { name: 'Turn down' }).click()
+  await expect(page.getByText('Reason: The prescription is not clear')).toBeVisible()
+})

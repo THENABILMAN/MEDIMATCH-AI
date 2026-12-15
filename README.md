@@ -16,6 +16,7 @@ This is a university project. It is not a launched medical service.
 - Pay a 10% deposit by bKash or Nagad, checked by an admin
 - Follow "now serving", delays and breaks live, and message the chamber
 - Read prescriptions and advice from their doctor, and upload test reports
+- Photograph a prescription, check the medicines it reads, and order them to their door
 
 **Doctors**
 - Set chamber days, opening time, most serials and minutes a patient
@@ -29,9 +30,14 @@ This is a university project. It is not a launched medical service.
 - Change the call order, move a patient to another day, close a day
 - Answer patients' messages. They never see records or payments
 
+**Pharmacies**
+- Check each order against the prescription, then pack and deliver it
+- Keep prices, stock and the delivery fee up to date
+
 **Admins**
 - Approve, reject or suspend doctors after checking their credentials
 - Check every deposit and doctor payment by its transaction ID
+- Choose who runs each pharmacy
 - Manage specialties, prices and the audit log
 
 ## How the assistant works
@@ -44,6 +50,14 @@ Each message goes through three steps:
 
 Names, phone numbers and emails are removed before any text reaches a model.
 
+## How ordering medicines works
+
+1. **The model only reads.** A local vision model copies the medicine lines from the photo. It never suggests or changes a medicine.
+2. **Rules match each line.** [medicine_rules.py](backend/app/services/medicine_rules.py) looks for the pharmacy's product with the same name, strength and form, and works out the quantity from the dose and duration.
+3. **People decide.** Only an exact match is chosen for the patient. Anything else they must choose, and the pharmacy checks the photo before it accepts the order.
+
+Lazz Pharma is the demo pharmacy. Its product names and prices are used for this university project, which is not connected to the real shop.
+
 ## Stack
 
 | Part | Technology |
@@ -51,7 +65,7 @@ Names, phone numbers and emails are removed before any text reaches a model.
 | API | FastAPI, Python 3.12, Pydantic v2 |
 | Database and sign in | Supabase: Postgres, Auth with Google, Row-Level Security, Storage |
 | Doctor search | MongoDB vector search, `bge-m3` embeddings |
-| AI | LangGraph with Gemma 4 E4B, run locally by Ollama |
+| AI | LangGraph with Gemma 4 E4B, and Qwen3-VL 4B to read prescriptions, run locally by Ollama |
 | Web | React 19, TypeScript, Vite, Tailwind CSS v4, TanStack Query |
 | Mobile | Flutter, for patients, doctors and assistants |
 
@@ -66,7 +80,7 @@ backend/
   tests/          Pytest suite, run against local Supabase only
 web/              React app, with Vitest and Playwright tests
 mobile/           Flutter app, with tests on a fake server
-supabase/         23 SQL migrations and the local stack config
+supabase/         25 SQL migrations and the local stack config
 docs/             Design, deployment, privacy, security, audit and evaluation reports
 start.ps1         Starts everything on Windows
 .env.example      Every backend setting
@@ -113,6 +127,7 @@ python backend/scripts/seed.py --with-logins
 docker compose up -d mongo
 ollama pull hf.co/gpustack/bge-m3-GGUF:Q8_0
 ollama create medimatch -f backend/models/Modelfile
+ollama pull qwen3-vl:4b-instruct-q4_K_M
 python backend/scripts/reindex_all.py
 ```
 

@@ -120,6 +120,8 @@ packaging==26.3
     #   deprecation
     #   langchain-core
     #   langsmith
+pillow==13.0.0
+    # via medimatch-backend (pyproject.toml)
 postgrest==2.34.0
     # via supabase
 propcache==0.5.4

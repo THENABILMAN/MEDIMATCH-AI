@@ -5,12 +5,15 @@ import type {
   AdminPaymentView,
   AdminDoctor,
   AdminPatient,
+  AdminPharmacy,
   Appointment,
   AssistantRow,
   AssistedDoctor,
   AuditLog,
   BillingPlan,
   BillingPricing,
+  Cart,
+  CartAdd,
   ChamberSchedule,
   ChamberStatusUpdate,
   Closure,
@@ -28,9 +31,19 @@ import type {
   DoctorSearchResult,
   LabReport,
   MedicalRecord,
+  MedicineOrder,
   MyBilling,
   PatientDetail,
+  OrderInput,
+  OrderStep,
+  OrderView,
   PatientSummary,
+  Pharmacy,
+  PharmacyMedicine,
+  PharmacyOrder,
+  PharmacySettings,
+  PrescriptionRead,
+  ReadLine,
   RecordInput,
   SerialDay,
   Page,
@@ -241,6 +254,48 @@ export const api = {
       request<DeskMessage>(`/desk/threads/${threadId}/messages`, json('POST', { body })),
   },
 
+  medicines: {
+    uploadPrescription: (file: Blob) => {
+      const form = new FormData()
+      form.append('file', file, 'prescription.jpg')
+      return request<PrescriptionRead>('/prescriptions', { method: 'POST', body: form })
+    },
+    prescription: (id: string) => request<PrescriptionRead>(`/prescriptions/${id}`),
+    prescriptionUrl: (id: string) => request<{ url: string }>(`/prescriptions/${id}/url`),
+    fromRecord: (recordId: string) => request<ReadLine[]>(`/prescriptions/from-record/${recordId}`),
+    search: (search: string) => request<PharmacyMedicine[]>(`/medicines${query({ search })}`),
+    alternatives: (id: string) => request<PharmacyMedicine[]>(`/medicines/${id}/alternatives`),
+    cart: () => request<Cart>('/cart'),
+    addToCart: (items: CartAdd[]) => request<Cart>('/cart/items', json('POST', { items })),
+    changeItem: (id: string, change: { quantity?: number; swap_to?: string }) =>
+      request<Cart>(`/cart/items/${id}`, json('PATCH', change)),
+    removeItem: (id: string) => request<Cart>(`/cart/items/${id}`, json('DELETE')),
+    placeOrder: (order: OrderInput) => request<MedicineOrder>('/orders', json('POST', order)),
+    orders: () => request<MedicineOrder[]>('/orders/me'),
+    order: (id: string) => request<MedicineOrder>(`/orders/${id}`),
+    cancelOrder: (id: string, reason: string) => request<MedicineOrder>(`/orders/${id}/cancel`, json('POST', { reason })),
+  },
+
+  pharmacy: {
+    me: () => request<Pharmacy>('/pharmacy/me'),
+    save: (settings: PharmacySettings) => request<Pharmacy>('/pharmacy/me', json('PUT', settings)),
+    waiting: () => request<{ waiting: number }>('/pharmacy/orders/waiting'),
+    orders: (view: OrderView) => request<MedicineOrder[]>(`/pharmacy/orders${query({ view })}`),
+    order: (id: string) => request<PharmacyOrder>(`/pharmacy/orders/${id}`),
+    step: (id: string, step: OrderStep) => request<PharmacyOrder>(`/pharmacy/orders/${id}/${step}`, json('POST')),
+    reject: (id: string, reason: string, moneyReceived: boolean) =>
+      request<PharmacyOrder>(`/pharmacy/orders/${id}/reject`, json('POST', { reason, money_received: moneyReceived })),
+    refund: (id: string, transactionId: string | null) =>
+      request<PharmacyOrder>(
+        `/pharmacy/orders/${id}/refund`,
+        json('POST', transactionId ? { transaction_id: transactionId } : { never_received: true })
+      ),
+    medicines: (params: { search?: string; limit: number; offset: number }) =>
+      request<Page<PharmacyMedicine>>(`/pharmacy/medicines${query(params)}`),
+    saveMedicine: (id: string, data: { price_bdt: number; in_stock: boolean }) =>
+      request<PharmacyMedicine>(`/pharmacy/medicines/${id}`, json('PUT', data)),
+  },
+
   payments: {
     info: () => request<PaymentInfo>('/billing/payment-info'),
     mine: () => request<Payment[]>('/billing/me/payments'),
@@ -260,6 +315,10 @@ export const api = {
     choosePlan: (plan: BillingPlan) => request<MyBilling>('/billing/me/plan', json('PUT', { plan })),
   },
   admin: {
+    pharmacies: () => request<AdminPharmacy[]>('/admin/pharmacies'),
+    invitePharmacyStaff: (pharmacyId: string, email: string) =>
+      request<AdminPharmacy[]>(`/admin/pharmacies/${pharmacyId}/staff`, json('POST', { email })),
+    removePharmacyStaff: (id: string) => request<AdminPharmacy[]>(`/admin/pharmacies/staff/${id}`, json('DELETE')),
     savePricing: (data: BillingPricing) => request<BillingPricing>('/admin/billing/pricing', json('PUT', data)),
     listCharges: (params: { status?: ChargeStatus; limit: number; offset: number }) =>
       request<Page<AdminBillingCharge>>(`/admin/billing/charges${query(params)}`),

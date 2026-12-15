@@ -25,6 +25,7 @@ import type {
   VerificationEvent,
 } from '../../src/types'
 import { appointmentFor, buildDays, CRISIS_REPLY, DISCLAIMER, DOCTORS, EMERGENCY_REPLY, SPECIALTIES, USERS } from './fixtures'
+import { MockPharmacy } from './mock-pharmacy'
 
 const API = 'http://api.test'
 const AUTH = 'http://supabase.test/auth/v1'
@@ -186,9 +187,11 @@ export class MockBackend {
   chips: { label: string }[] = []
   turn = 0
   delayMs = 0
+  shop: MockPharmacy
 
   constructor(private page: Page, private options: Options) {
     this.user = structuredClone(USERS[options.role ?? 'patient'])
+    this.shop = new MockPharmacy(options.empty)
     if (options.consent === false) this.user.ai_consent_at = null
     if (!options.empty) {
       for (const item of this.doctors.filter((doctor) => doctor.listing_source !== 'directory')) this.days[item.id] = buildDays()
@@ -320,6 +323,8 @@ export class MockBackend {
     if (path === '/specialties') return reply(this.specialties)
     const desk = this.desk(path, method, body)
     if (desk !== undefined) return reply(desk.body, desk.status)
+    const shop = this.shop.handle(url, method, body)
+    if (shop !== undefined) return reply(shop.body, shop.status)
 
     if (path === '/doctors/search') return reply(this.search(url))
     if (path === '/doctors/me/profile') {

@@ -42,6 +42,7 @@ INTEGRATION_FILES = {
     "test_recommendations.py",
     "test_retrieval_rules.py",
     "test_payments.py",
+    "test_pharmacy.py",
     "test_records.py",
     "test_privacy_and_ops.py",
     "test_rls.py",

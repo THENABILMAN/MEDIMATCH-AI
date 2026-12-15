@@ -13,6 +13,17 @@ export function formatCurrency(amount: number, language = 'en'): string {
   }).format(amount)
 }
 
+/** One tablet can cost ৳1.25, so a unit price keeps its paisa. Totals are whole taka. */
+export function formatPrice(amount: number, language = 'en'): string {
+  return new Intl.NumberFormat(intlLocale(language), {
+    style: 'currency',
+    currency: 'BDT',
+    currencyDisplay: 'narrowSymbol',
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(amount)
+}
+
 export function formatNumber(value: number, language = 'en'): string {
   return new Intl.NumberFormat(intlLocale(language)).format(value)
 }

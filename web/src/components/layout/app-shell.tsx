@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useDeskUnread, useUnreadRecords } from '../../api/hooks'
+import { useWaitingOrders } from '../../api/pharmacy-hooks'
 import { useAuth } from '../../contexts/AuthContext'
 import { EMERGENCY_NUMBER } from '../../lib/constants'
 import { cn } from '../../lib/cn'
@@ -27,6 +28,7 @@ const NAV: Record<UserRole | 'public', NavItem[]> = {
     { to: '/doctors', label: 'nav.findDoctors' },
     { to: '/appointments', label: 'nav.appointments' },
     { to: '/records', label: 'nav.records' },
+    { to: '/medicines', label: 'nav.medicines' },
     { to: '/messages', label: 'nav.messages' },
     { to: '/account', label: 'nav.account' },
   ],
@@ -34,6 +36,12 @@ const NAV: Record<UserRole | 'public', NavItem[]> = {
     { to: '/assistant', label: 'nav.today' },
     { to: '/assistant/days', label: 'nav.comingDays' },
     { to: '/assistant/messages', label: 'nav.messages' },
+    { to: '/account', label: 'nav.account' },
+  ],
+  pharmacy: [
+    { to: '/pharmacy', label: 'nav.orders' },
+    { to: '/pharmacy/medicines', label: 'nav.medicines' },
+    { to: '/pharmacy/settings', label: 'nav.pharmacy' },
     { to: '/account', label: 'nav.account' },
   ],
   doctor: [
@@ -53,6 +61,7 @@ const NAV: Record<UserRole | 'public', NavItem[]> = {
     { to: '/admin/doctors', label: 'nav.doctors' },
     { to: '/admin/patients', label: 'nav.patients' },
     { to: '/admin/billing', label: 'nav.billing' },
+    { to: '/admin/pharmacies', label: 'nav.pharmacies' },
     { to: '/admin/specialties', label: 'nav.specialties' },
     { to: '/admin/audit-logs', label: 'nav.auditLog' },
   ],
@@ -60,7 +69,7 @@ const NAV: Record<UserRole | 'public', NavItem[]> = {
 
 function barLink({ isActive }: { isActive: boolean }) {
   return cn(
-    'body-5 flex min-h-10 items-center rounded-full px-3 py-2 transition-colors',
+    'body-5 flex min-h-10 items-center rounded-full px-2 py-2 whitespace-nowrap transition-colors min-[1440px]:px-3',
     isActive ? 'bg-primary text-white' : 'text-muted hover:bg-canvas hover:text-ink'
   )
 }
@@ -100,6 +109,11 @@ function ClosingGlyph() {
   return <MenuGlyph open={open} />
 }
 
+const COUNT_LABELS: Record<string, string> = { '/records': 'records.unreadCount', '/pharmacy': 'pharmacy.waitingCount' }
+
+/** Pages that are the start of another page's address, so only an exact match is the current one. */
+const EXACT = new Set(['/assistant', '/pharmacy'])
+
 /** A menu item's name, with how many new things wait behind it. */
 function NavLabel({ item, counts }: { item: NavItem; counts: Record<string, number> }) {
   const { t } = useTranslation()
@@ -110,7 +124,7 @@ function NavLabel({ item, counts }: { item: NavItem; counts: Record<string, numb
       {t(item.label)}
       <span className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1 caption-4 text-white tabular">
         <span aria-hidden>{unread}</span>
-        <span className="sr-only">{t(item.to === '/records' ? 'records.unreadCount' : 'desk.unreadCount', { count: unread })}</span>
+        <span className="sr-only">{t(COUNT_LABELS[item.to] ?? 'desk.unreadCount', { count: unread })}</span>
       </span>
     </>
   )
@@ -166,9 +180,13 @@ export function AppShell() {
   const items = NAV[role ?? 'public']
   const unreadRecords = useUnreadRecords(role === 'patient').data?.unread ?? 0
   const unreadChats = useDeskUnread(role === 'patient').data?.unread ?? 0
-  const counts = { '/records': unreadRecords, '/messages': unreadChats }
+  const waitingOrders = useWaitingOrders(role === 'pharmacy').data?.waiting ?? 0
+  const counts = { '/records': unreadRecords, '/messages': unreadChats, '/pharmacy': waitingOrders }
   const showEmergency = !role || role === 'patient'
   const isAdmin = role === 'admin'
+  // A long menu needs a wider screen before it fits on one line
+  const wide = items.length > 5
+  const onBar = wide ? 'hidden xl:flex' : 'hidden lg:flex'
   const isHome = pathname === '/'
   const showFooter = !isAdmin && !pathname.startsWith('/chat')
   const linkDelay = Math.min(LINK_STEP_MS, LINK_SEQUENCE_MS / Math.max(items.length, 1))
@@ -195,7 +213,7 @@ export function AppShell() {
           </div>
           <nav aria-label={t('nav.main')} className="flex flex-col gap-0.5">
             {items.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.to === '/assistant'} className={railLink}>
+              <NavLink key={item.to} to={item.to} end={EXACT.has(item.to)} className={railLink}>
                 <NavLabel item={item} counts={counts} />
               </NavLink>
             ))}
@@ -217,12 +235,12 @@ export function AppShell() {
             isAdmin && 'lg:hidden'
           )}
         >
-          <div className="pointer-events-auto flex h-14 w-fit max-w-full items-center gap-4 rounded-2xl border border-border bg-surface/80 px-3 backdrop-blur-md lg:gap-6">
+          <div className="pointer-events-auto flex h-14 w-fit max-w-full items-center gap-4 rounded-2xl border border-border bg-surface/80 px-3 backdrop-blur-md">
             <div className="flex min-w-0 items-center gap-4">
-              <Logo />
-              <nav aria-label={t('nav.main')} className="hidden items-center gap-1 lg:flex">
+              <Logo compact={showEmergency} />
+              <nav aria-label={t('nav.main')} className={cn('items-center gap-1', onBar)}>
                 {items.map((item) => (
-                  <NavLink key={item.to} to={item.to} end={item.to === '/assistant'} className={barLink}>
+                  <NavLink key={item.to} to={item.to} end={EXACT.has(item.to)} className={barLink}>
                     <NavLabel item={item} counts={counts} />
                   </NavLink>
                 ))}
@@ -231,7 +249,7 @@ export function AppShell() {
 
             <div className="flex items-center gap-2">
               {showEmergency && <EmergencyLink />}
-              <div className="hidden items-center gap-2 lg:flex">
+              <div className={cn('items-center gap-1', onBar)}>
                 <LanguageSwitch />
                 {user ? (
                   <Button variant="ghost" size="sm" onClick={() => void signOut()}>
@@ -251,7 +269,7 @@ export function AppShell() {
                   </>
                 )}
               </div>
-              <div className="lg:hidden">
+              <div className={wide ? 'xl:hidden' : 'lg:hidden'}>
                 <IconButton label={t('nav.openMenu')} onClick={() => setMenuOpen(true)}>
                   <MenuGlyph open={menuOpen} />
                 </IconButton>
@@ -293,7 +311,7 @@ export function AppShell() {
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.to === '/assistant'}
+                end={EXACT.has(item.to)}
                 className={(state) => cn(menuLink(state), 'animate-link-in')}
                 style={{ animationDelay: `${index * linkDelay}ms` }}
                 onClick={() => setMenuOpen(false)}

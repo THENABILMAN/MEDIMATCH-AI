@@ -11,6 +11,7 @@ export const ROLE_HOME: Record<UserRole, string> = {
   patient: '/chat',
   doctor: '/doctor/appointments',
   assistant: '/assistant',
+  pharmacy: '/pharmacy',
   admin: '/admin/queue',
 }
 

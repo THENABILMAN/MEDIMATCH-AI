@@ -63,6 +63,10 @@ if ($models -notmatch '(?m)^medimatch') {
     Write-Host '  Building the assistant model, once...'
     ollama create medimatch -f (Join-Path $Root 'backend\models\Modelfile')
 }
+if ($models -notmatch 'qwen3-vl:4b-instruct') {
+    Write-Host '  Downloading the model that reads prescriptions, about 3 GB'
+    ollama pull qwen3-vl:4b-instruct-q4_K_M
+}
 Ok 'Ollama is ready'
 
 Step 'Doctors in MongoDB'

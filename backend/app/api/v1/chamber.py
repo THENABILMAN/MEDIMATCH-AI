@@ -17,7 +17,7 @@ from app.schemas.chamber import (
 )
 from app.schemas.common import UuidStr
 from app.schemas.profile import UserMeResponse
-from app.services import assistant_service, chamber_service
+from app.services import assistant_service, chamber_service, pharmacy_service
 from app.services.appointment_service import (
     cancel_appointment,
     close_date,
@@ -35,11 +35,12 @@ assistant_router = APIRouter(prefix="/assistant", tags=["Chamber assistants"])
 @assistant_router.post(
     "/claim",
     response_model=ClaimResult,
-    summary="Link any assistant invites sent to this account's email",
+    summary="Link any assistant or pharmacy invites sent to this account's email",
 )
 def claim_invites(current_user: UserMeResponse = Depends(get_current_user)) -> ClaimResult:
-    """Called after sign in. A new account with an invited Gmail becomes an assistant."""
-    return assistant_service.claim(current_user)
+    """Called after sign in. An invited Gmail becomes a doctor's assistant or a pharmacy account."""
+    claimed = assistant_service.claim(current_user)
+    return claimed if claimed.linked else pharmacy_service.claim(current_user)
 
 
 @assistant_router.get(

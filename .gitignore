@@ -82,6 +82,8 @@ web/test-results/
 
 # Private doctor data collected by the owner. Never commit it
 /doctor db/
+/pharmacy db/
+/lazzpharma_data/
 
 # Local backups of live data
 backups/

@@ -17,7 +17,8 @@ export function LogoMark({ className }: { className?: string }) {
   )
 }
 
-export function Logo() {
+/** With `compact`, the smallest phones show the mark alone, so it never sits under the emergency button. */
+export function Logo({ compact }: { compact?: boolean }) {
   return (
     <Link
       to="/"
@@ -25,7 +26,7 @@ export function Logo() {
       translate="no"
     >
       <LogoMark className="size-7 sm:size-8" />
-      <span>
+      <span className={cn(compact && 'max-[399px]:sr-only')}>
         Medi<span className="text-muted">Match</span>
       </span>
     </Link>

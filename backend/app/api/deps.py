@@ -81,5 +81,6 @@ require_patient = require_role([UserRole.PATIENT])
 require_doctor = require_role([UserRole.DOCTOR])
 require_admin = require_role([UserRole.ADMIN])
 require_assistant = require_role([UserRole.ASSISTANT])
+require_pharmacy = require_role([UserRole.PHARMACY])
 # The doctor or one of their assistants; which doctor is checked by the service
 require_chamber = require_role([UserRole.DOCTOR, UserRole.ASSISTANT])

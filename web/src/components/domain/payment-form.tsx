@@ -16,6 +16,8 @@ import { Skeleton } from '../ui/skeleton'
 interface PaymentFormProps {
   amount: number
   submitLabel: string
+  /** Where to send the money. MediMatch's own number when left out */
+  payTo?: string
   onSubmit: (payment: PaymentSubmission) => Promise<void>
 }
 
@@ -26,7 +28,7 @@ interface Values {
 }
 
 /** Pay by bKash or Nagad outside the app, then send the transaction ID for an admin to check. */
-export function PaymentForm({ amount, submitLabel, onSubmit }: PaymentFormProps) {
+export function PaymentForm({ amount, submitLabel, payTo, onSubmit }: PaymentFormProps) {
   const { t, i18n } = useTranslation()
   const info = usePaymentInfo()
   const [copied, setCopied] = useState(false)
@@ -56,7 +58,7 @@ export function PaymentForm({ amount, submitLabel, onSubmit }: PaymentFormProps)
 
   const method = watch('method')
   const methodName = t(`payment.method.${method}`)
-  const number = info.data?.pay_to_number
+  const number = payTo ?? info.data?.pay_to_number
 
   async function copy() {
     if (!number) return

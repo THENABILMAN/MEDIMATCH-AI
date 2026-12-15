@@ -1,4 +1,4 @@
-import { ArrowLeft, Printer } from '@phosphor-icons/react'
+import { ArrowLeft, Printer, ShoppingCartSimple } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { useRecord } from '../../api/hooks'
@@ -40,6 +40,14 @@ export default function RecordPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <RecordDocument record={data} recordPath={(other) => `/records/${other}`} />
         <aside className="flex flex-col gap-4 print:hidden">
+          {data.medicines.length > 0 && !data.replaced_by_id && (
+            <Button asChild>
+              <Link to={`/medicines/records/${data.id}`}>
+                <ShoppingCartSimple aria-hidden className="size-4" />
+                {t('medicines.orderFromRecord')}
+              </Link>
+            </Button>
+          )}
           <Button variant="secondary" onClick={() => window.print()}>
             <Printer aria-hidden className="size-4" />
             {t('records.print')}
