@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../api/api.dart';
 import '../config.dart';
 import '../theme.dart';
 
@@ -110,6 +113,65 @@ class _LoaderState<T> extends State<Loader<T>> {
       );
 }
 
+/// Loads a value and asks again every few seconds, for something another person is changing.
+/// A failed refresh keeps showing the last value.
+class Live<T> extends StatefulWidget {
+  const Live({super.key, required this.load, required this.builder, this.every = const Duration(seconds: 10)});
+
+  final Future<T> Function() load;
+  final Widget Function(BuildContext context, T value, Future<void> Function() reload) builder;
+  final Duration every;
+
+  @override
+  State<Live<T>> createState() => _LiveState<T>();
+}
+
+class _LiveState<T> extends State<Live<T>> {
+  T? _value;
+  String? _error;
+  int _asked = 0;
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+    _timer = Timer.periodic(widget.every, (_) {
+      // Nothing to refresh while another screen covers this one
+      if (ModalRoute.of(context)?.isCurrent ?? true) _reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final asked = ++_asked;
+    try {
+      final value = await widget.load();
+      // A slow answer must not replace a newer one
+      if (!mounted || asked != _asked) return;
+      setState(() {
+        _value = value;
+        _error = null;
+      });
+    } on ApiError catch (error) {
+      if (mounted && asked == _asked) setState(() => _error = error.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = _value;
+    if (value != null) return widget.builder(context, value, _reload);
+    if (_error != null) return ErrorView(message: _error!, onRetry: _reload);
+    return const Center(child: CircularProgressIndicator());
+  }
+}
+
 class ErrorView extends StatelessWidget {
   const ErrorView({super.key, required this.message, this.onRetry});
 
@@ -187,6 +249,17 @@ class Tag extends StatelessWidget {
         _ => Tag(status),
       };
 
+  factory Tag.order(String status) => switch (status) {
+        'placed' => const Tag('Waiting for the pharmacy', color: Palette.warning, background: Palette.warningTint),
+        'accepted' => const Tag('Accepted'),
+        'packed' => const Tag('Packed'),
+        'on_the_way' => const Tag('On the way'),
+        'delivered' => const Tag('Delivered', color: Palette.success, background: Palette.successTint),
+        'rejected' => const Tag('Turned down', color: Palette.danger, background: Palette.dangerTint),
+        'cancelled' => const Tag('Cancelled'),
+        _ => Tag(status),
+      };
+
   static const notVerified =
       Tag('Not yet verified', color: Palette.warning, background: Palette.warningTint, icon: Icons.info_outline);
 
@@ -196,7 +269,7 @@ class Tag extends StatelessWidget {
         decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(999)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 4)],
-          Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+          Flexible(child: Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700))),
         ]),
       );
 }
@@ -205,10 +278,22 @@ final _dateTime = DateFormat('EEE d MMM, h:mm a');
 final _day = DateFormat('EEE d MMM');
 final _time = DateFormat('h:mm a');
 final _number = NumberFormat.decimalPattern();
+final _paisa = NumberFormat('#,##0.00');
+
+final _mobileNumber = RegExp(r'^(\+?88)?01[3-9]\d{8}$');
+
+/// An 11 digit Bangladeshi mobile number, with or without +88, spaces and dashes.
+bool isMobileNumber(String? value) => _mobileNumber.hasMatch((value ?? '').replaceAll(RegExp(r'[\s-]'), ''));
 
 String formatDateTime(DateTime value) => _dateTime.format(value);
 String formatDay(DateTime value) => _day.format(value);
 String formatTime(DateTime value) => _time.format(value);
+
+String formatCount(int count) => _number.format(count);
+
+/// A price that may carry paisa, such as ৳1.20.
+String formatPrice(num price) =>
+    '৳${price == price.roundToDouble() ? _number.format(price) : _paisa.format(price)}';
 String formatFee(double? fee) => fee == null ? 'Fee not listed' : '৳${_number.format(fee.round())}';
 
 Future<void> callEmergency() => launchUrl(Uri(scheme: 'tel', path: Config.emergencyNumber));
@@ -247,5 +332,46 @@ class SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
         child: Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+      );
+}
+
+/// A titled card, the building block of the order screens.
+class Panel extends StatelessWidget {
+  const Panel({super.key, this.title, required this.children});
+
+  final String? title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (title != null) ...[
+                Text(title!, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+              ],
+              ...children,
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Something the person needs to act on.
+class WarningBox extends StatelessWidget {
+  const WarningBox(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: Palette.warningTint, borderRadius: BorderRadius.circular(12)),
+        child: Text(text, style: const TextStyle(color: Palette.warning)),
       );
 }

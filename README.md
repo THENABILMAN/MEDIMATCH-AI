@@ -67,7 +67,7 @@ Lazz Pharma is the demo pharmacy. Its product names and prices are used for this
 | Doctor search | MongoDB vector search, `bge-m3` embeddings |
 | AI | LangGraph with Gemma 4 E4B, and Qwen3-VL 4B to read prescriptions, run locally by Ollama |
 | Web | React 19, TypeScript, Vite, Tailwind CSS v4, TanStack Query |
-| Mobile | Flutter, for patients, doctors and assistants |
+| Mobile | Flutter, for patients, doctors, assistants and the pharmacy |
 
 Supabase Postgres holds every record. MongoDB is only a search index, so every doctor it finds is read again from Postgres before anyone sees it.
 

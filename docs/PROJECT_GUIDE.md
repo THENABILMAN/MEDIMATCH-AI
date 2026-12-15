@@ -35,7 +35,7 @@ MEDIMATCH-AI/
 │   ├── requirements.txt    # Pinned runtime dependencies
 │   └── requirements-dev.txt # Pinned development dependencies
 ├── web/                    # React + TypeScript frontend (Vite)
-├── mobile/                 # Flutter app for patients and doctors
+├── mobile/                 # Flutter app for patients, doctors, assistants and the pharmacy
 ├── supabase/
 │   └── migrations/         # Supabase SQL schema migrations and RLS policies
 ├── docs/                   # Design, deployment, privacy, audit, security and eval reports
@@ -303,9 +303,10 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
   - The patient changes quantities and brands (same generic, strength and form only), removes or adds medicines, gives an address, and pays cash on delivery or by bKash or Nagad. An order needs a prescription, and its total must match what the patient saw
   - The pharmacy compares the photo with the order, then accepts, packs, sends and delivers, or turns it down with a reason. A paid order that stops is listed until its refund is recorded
   - Lazz Pharma is the first pharmacy: 10,538 medicines with names, makers and prices only, no pictures, logo or descriptions. Cosmetics and food are left out, and a shop label such as "food supplement" never makes two products the same medicine. Patients are told the project is not connected to the real shop. The owner runs it
-  - Routes: `/prescriptions`, `/medicines`, `/cart`, `/orders`, `/pharmacy/...`, `/admin/pharmacies`. Web: `/medicines`, `/medicines/prescriptions/:id`, `/medicines/records/:id`, `/medicines/cart`, `/medicines/checkout`, `/medicines/orders/:id`, `/pharmacy`, `/pharmacy/orders/:id`, `/pharmacy/medicines`, `/pharmacy/settings`, `/admin/pharmacies`. Not on mobile yet. Both migrations and the medicines are on the live project
+  - Routes: `/prescriptions`, `/medicines`, `/cart`, `/orders`, `/pharmacy/...`, `/admin/pharmacies`. Web: `/medicines`, `/medicines/prescriptions/:id`, `/medicines/records/:id`, `/medicines/cart`, `/medicines/checkout`, `/medicines/orders/:id`, `/pharmacy`, `/pharmacy/orders/:id`, `/pharmacy/medicines`, `/pharmacy/settings`, `/admin/pharmacies`. Both migrations and the medicines are on the live project
+  - Mobile: patients get a Medicines tab, with Account moved to a button at the top of each tab, and can order from a doctor's record. Whoever runs the pharmacy gets their own app: orders with a waiting count, medicines and prices, and the shop's details. Tried with the real reader and a local database in a phone-sized browser, from photo to delivered. Not yet tried on a real phone's camera
   - The reader was tried on three pages in handwriting fonts: 5 of 6 medicines matched exactly and the sixth was left for the patient to choose. Real doctors' handwriting has not been tested
-  - 1106 backend tests on local Supabase, 93 Vitest and 213 Playwright tests pass
+  - 1106 backend tests on local Supabase, 93 Vitest, 213 Playwright and 55 Flutter tests pass
 - [ ] **Phase 6: Mobile App & Production Deployment**
   - [x] Flutter app in `mobile/` (Flutter 3.50, `material_ui`): patients chat with Medi, see emergency and crisis alerts, find doctors, book, and manage appointments; doctors manage appointments, open times and their practice profile. Admins use the web
   - [x] Same API and Supabase sign-in as the web app, same black and white design with violet for AI, MediMatch launcher icon. Directory doctors show "Not yet verified" and cannot be booked

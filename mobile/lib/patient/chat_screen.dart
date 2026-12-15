@@ -6,6 +6,7 @@ import '../config.dart';
 import '../main.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'account_screen.dart';
 import 'doctor_detail_screen.dart';
 
 /// The conversation with Medi, the AI assistant.
@@ -49,7 +50,7 @@ class _ConsentState extends State<_Consent> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Medi')),
+      appBar: AppBar(title: const Text('Medi'), actions: const [AccountButton()]),
       body: ListView(padding: const EdgeInsets.all(24), children: [
         const LogoMark(size: 56),
         const SizedBox(height: 20),
@@ -173,6 +174,7 @@ class _ChatState extends State<_Chat> {
         title: const Row(children: [LogoMark(size: 28), SizedBox(width: 10), Text('Medi')]),
         actions: [
           IconButton(tooltip: 'New chat', onPressed: _loading ? null : _newChat, icon: const Icon(Icons.add_comment_outlined)),
+          const AccountButton(),
         ],
       ),
       body: Column(children: [

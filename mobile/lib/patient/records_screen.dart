@@ -6,6 +6,8 @@ import '../api/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/record_view.dart';
+import 'account_screen.dart';
+import 'prescription_screen.dart';
 
 /// Everything a patient's doctors have sent them.
 class RecordsScreen extends StatelessWidget {
@@ -16,7 +18,7 @@ class RecordsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Records')),
+        appBar: AppBar(title: const Text('Records'), actions: const [AccountButton()]),
         body: Loader<List<MedicalRecord>>(
           load: Api.instance.myRecords,
           builder: (context, records, reload) {
@@ -154,6 +156,19 @@ class _RecordDetailScreenState extends State<RecordDetailScreen> {
                     MaterialPageRoute(builder: (_) => RecordDetailScreen(recordId: id)),
                   ),
                 ),
+                // A corrected record is replaced, so its medicines are no longer the ones to buy
+                if (r.medicines.isNotEmpty && r.sentAt != null && r.replacedById == null) ...[
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    key: const Key('order-medicines'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => PrescriptionScreen.record(r.id)),
+                    ),
+                    icon: const Icon(Icons.medication_outlined),
+                    label: const Text('Order these medicines'),
+                  ),
+                ],
                 const SectionTitle('Test reports'),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),

@@ -60,7 +60,7 @@ class AuthController extends ChangeNotifier {
           _notice = error.message;
         }
       }
-      // A doctor may have invited this Gmail as a chamber assistant
+      // This Gmail may have been invited as a chamber assistant, or to run a pharmacy
       if (me.role == 'patient' || me.role == 'assistant') {
         try {
           final role = await Api.instance.claimInvites();

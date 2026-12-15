@@ -1,6 +1,6 @@
 # MediMatch mobile
 
-The Flutter app for patients and doctors. It talks to the same FastAPI backend and Supabase sign-in as the web app. Admin tools stay on the web.
+The Flutter app for patients, doctors, chamber assistants and the pharmacy. It talks to the same FastAPI backend and Supabase sign-in as the web app. Admin tools stay on the web.
 
 | Patients | Doctors |
 |---|---|
@@ -10,6 +10,16 @@ The Flutter app for patients and doctors. It talks to the same FastAPI backend a
 | Book an open time, see and cancel appointments | |
 | Edit details, delete chat history | |
 | Sign in with email or Google | Sign in with email |
+
+| Ordering medicines | Running the pharmacy |
+|---|---|
+| Photograph a prescription, or open one a MediMatch doctor sent | See new orders arrive, with a count on the tab |
+| Check each medicine that was read. Only an exact match is chosen for you | Compare the photo with the order, then accept it or turn it down with a reason |
+| Change quantities and brands, or add a missing medicine | Pack, send and deliver, and record refunds |
+| Pay cash on delivery, or by bKash or Nagad | Change prices and stock |
+| Follow the order until it arrives, or cancel it before it is packed | Open or close, and set the delivery fee and payment number |
+
+Orders are a university demo and are not connected to the real Lazz Pharma shop.
 
 Directory doctors are labelled "Not yet verified" and cannot be booked in the app, the same as on the web.
 
@@ -63,7 +73,9 @@ lib/
 ├── theme.dart         # Colours and type, the same as the web app
 ├── api/               # API client and data shapes
 ├── auth/              # Sign-in state, welcome, sign in and register
-├── patient/           # Chat, doctor search and detail, appointments, account
-├── doctor/            # Availability and practice profile
-└── widgets/           # Logo, loading and error states, labels
+├── patient/           # Chat, doctors, appointments, records, medicines, cart, orders, account
+├── doctor/            # Availability, patients and records, practice profile
+├── assistant/         # The chamber's day, coming days and messages
+├── pharmacy/          # Orders, medicines and prices, the shop's details
+└── widgets/           # Logo, loading and error states, labels, shared medicine pieces
 ```

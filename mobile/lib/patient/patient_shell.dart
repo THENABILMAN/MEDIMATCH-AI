@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api.dart';
-import 'account_screen.dart';
+import '../widgets/medicines.dart';
 import 'appointments_screen.dart';
 import 'chat_screen.dart';
 import 'doctor_search_screen.dart';
+import 'medicines_screen.dart';
 import 'records_screen.dart';
 
 class PatientShell extends StatefulWidget {
@@ -20,6 +21,8 @@ class _PatientShellState extends State<PatientShell> {
   int _appointmentsVersion = 0;
   int _recordsVersion = 0;
   int _unread = 0;
+  // Loaded on the first visit, so opening the app asks for less
+  bool _medicinesOpened = false;
 
   @override
   void initState() {
@@ -41,6 +44,17 @@ class _PatientShellState extends State<PatientShell> {
         _tab = 2;
       });
 
+  void _open(int tab) {
+    setState(() {
+      // Opening Records or Medicines fetches anything that happened meanwhile
+      if (tab == 3 && _tab != 3) _recordsVersion++;
+      if (tab == 4) _medicinesOpened = true;
+      _tab = tab;
+    });
+    if (tab == 4) medicinesChanged.value++;
+    _refreshUnread();
+  }
+
   @override
   Widget build(BuildContext context) {
     final screens = [
@@ -48,18 +62,13 @@ class _PatientShellState extends State<PatientShell> {
       DoctorSearchScreen(onBooked: _booked),
       AppointmentsScreen(key: ValueKey(_appointmentsVersion)),
       RecordsScreen(key: ValueKey(_recordsVersion), onChanged: _refreshUnread),
-      const AccountScreen(),
+      if (_medicinesOpened) MedicinesScreen(onOpenRecords: () => _open(3)) else const SizedBox(),
     ];
     return Scaffold(
       body: IndexedStack(index: _tab, children: screens),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (tab) => setState(() {
-          // Opening Records fetches anything new that was sent meanwhile
-          if (tab == 3 && _tab != 3) _recordsVersion++;
-          _tab = tab;
-          _refreshUnread();
-        }),
+        onDestinationSelected: _open,
         destinations: [
           const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Medi'),
           const NavigationDestination(icon: Icon(Icons.search), label: 'Doctors'),
@@ -69,7 +78,7 @@ class _PatientShellState extends State<PatientShell> {
             selectedIcon: Badge(isLabelVisible: _unread > 0, label: Text('$_unread'), child: const Icon(Icons.description)),
             label: 'Records',
           ),
-          const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Account'),
+          const NavigationDestination(icon: Icon(Icons.medication_outlined), selectedIcon: Icon(Icons.medication), label: 'Medicines'),
         ],
       ),
     );

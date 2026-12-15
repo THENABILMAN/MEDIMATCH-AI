@@ -865,3 +865,308 @@ class DeskMessage {
   final String body;
   final DateTime createdAt;
 }
+
+String _joined(List<String?> parts, String separator) =>
+    parts.whereType<String>().where((part) => part.trim().isNotEmpty).join(separator);
+
+/// A shop that delivers medicines. No payment number means cash on delivery only.
+class Pharmacy {
+  Pharmacy({
+    required this.id,
+    required this.name,
+    required this.isOpen,
+    required this.deliveryFee,
+    this.address,
+    this.phone,
+    this.paymentNumber,
+  });
+
+  factory Pharmacy.fromJson(Json json) => Pharmacy(
+        id: json['id'].toString(),
+        name: json['name'] as String? ?? 'Pharmacy',
+        isOpen: json['is_open'] as bool? ?? false,
+        deliveryFee: json['delivery_fee_bdt'] as int? ?? 0,
+        address: json['address'] as String?,
+        phone: json['phone'] as String?,
+        paymentNumber: json['payment_number'] as String?,
+      );
+
+  final String id;
+  final String name;
+  final bool isOpen;
+  final int deliveryFee;
+  final String? address;
+  final String? phone;
+  final String? paymentNumber;
+}
+
+/// A product the pharmacy sells. `Medicine` is what a doctor wrote, this is what can be bought.
+class PharmacyMedicine {
+  PharmacyMedicine({
+    required this.id,
+    required this.name,
+    required this.price,
+    required this.inStock,
+    this.genericName,
+    this.strength,
+    this.form,
+    this.manufacturer,
+  });
+
+  factory PharmacyMedicine.fromJson(Json json) => PharmacyMedicine(
+        id: json['id'].toString(),
+        name: json['name'] as String? ?? '',
+        price: _number(json['price_bdt']) ?? 0,
+        inStock: json['in_stock'] as bool? ?? false,
+        genericName: json['generic_name'] as String?,
+        strength: json['strength'] as String?,
+        form: json['form'] as String?,
+        manufacturer: json['manufacturer'] as String?,
+      );
+
+  final String id;
+  final String name;
+  final double price;
+  final bool inStock;
+  final String? genericName;
+  final String? strength;
+  final String? form;
+  final String? manufacturer;
+
+  String get title => _joined([name, strength], ' ');
+  String get detail => _joined([form, genericName, manufacturer], ' · ');
+}
+
+/// One line read from a prescription, with the products that could be it.
+class ReadLine {
+  ReadLine({required this.title, required this.directions, required this.match, required this.options, this.quantity});
+
+  factory ReadLine.fromJson(Json json) => ReadLine(
+        title: _joined([json['form'] as String?, json['name'] as String?, json['strength'] as String?], ' '),
+        directions: _joined([json['dose'] as String?, json['duration'] as String?], ' · '),
+        match: json['match'] as String? ?? 'none',
+        options: (json['options'] as List? ?? []).map((item) => PharmacyMedicine.fromJson(item as Json)).toList(),
+        quantity: json['quantity'] as int?,
+      );
+
+  final String title;
+  final String directions;
+
+  /// sure is an exact product, check must be chosen by the patient, none has no options
+  final String match;
+  final List<PharmacyMedicine> options;
+
+  /// For the whole course, or null when the dose was not clear
+  final int? quantity;
+}
+
+class PrescriptionRead {
+  PrescriptionRead({required this.id, required this.lines});
+
+  factory PrescriptionRead.fromJson(Json json) => PrescriptionRead(
+        id: json['id'].toString(),
+        lines: (json['lines'] as List? ?? []).map((item) => ReadLine.fromJson(item as Json)).toList(),
+      );
+
+  final String id;
+  final List<ReadLine> lines;
+}
+
+class CartItem {
+  CartItem({required this.medicine, required this.quantity, required this.lineTotal});
+
+  factory CartItem.fromJson(Json json) => CartItem(
+        medicine: PharmacyMedicine.fromJson(json['medicine'] as Json),
+        quantity: json['quantity'] as int? ?? 1,
+        lineTotal: _number(json['line_total_bdt']) ?? 0,
+      );
+
+  final PharmacyMedicine medicine;
+  final int quantity;
+  final double lineTotal;
+}
+
+class Cart {
+  Cart({
+    required this.items,
+    required this.subtotal,
+    required this.deliveryFee,
+    required this.total,
+    required this.hasPrescription,
+    this.pharmacy,
+  });
+
+  factory Cart.fromJson(Json json) => Cart(
+        pharmacy: json['pharmacy'] == null ? null : Pharmacy.fromJson(json['pharmacy'] as Json),
+        items: (json['items'] as List? ?? []).map((item) => CartItem.fromJson(item as Json)).toList(),
+        subtotal: json['subtotal_bdt'] as int? ?? 0,
+        deliveryFee: json['delivery_fee_bdt'] as int? ?? 0,
+        total: json['total_bdt'] as int? ?? 0,
+        hasPrescription: json['has_prescription'] as bool? ?? false,
+      );
+
+  final Pharmacy? pharmacy;
+  final List<CartItem> items;
+  final int subtotal;
+  final int deliveryFee;
+  final int total;
+  final bool hasPrescription;
+}
+
+/// A medicine as it was when ordered. A later price change does not alter it.
+class OrderItem {
+  OrderItem({
+    required this.name,
+    required this.unitPrice,
+    required this.quantity,
+    required this.prescribed,
+    this.genericName,
+    this.strength,
+    this.form,
+  });
+
+  factory OrderItem.fromJson(Json json) => OrderItem(
+        name: json['name'] as String? ?? '',
+        unitPrice: _number(json['unit_price_bdt']) ?? 0,
+        quantity: json['quantity'] as int? ?? 1,
+        prescribed: json['prescription_id'] != null || json['record_id'] != null,
+        genericName: json['generic_name'] as String?,
+        strength: json['strength'] as String?,
+        form: json['form'] as String?,
+      );
+
+  final String name;
+  final double unitPrice;
+  final int quantity;
+
+  /// False when the patient added it without a prescription
+  final bool prescribed;
+  final String? genericName;
+  final String? strength;
+  final String? form;
+
+  String get title => _joined([name, strength], ' ');
+  String get detail => _joined([form, genericName], ' · ');
+}
+
+/// What was prescribed, for the pharmacist to compare with the order.
+class PrescriptionSource {
+  PrescriptionSource({required this.isPhoto, required this.id, required this.lines, this.doctorName});
+
+  factory PrescriptionSource.fromJson(Json json) => PrescriptionSource(
+        isPhoto: json['kind'] == 'photo',
+        id: json['id'].toString(),
+        lines: _strings(json['lines']),
+        doctorName: json['doctor_name'] as String?,
+      );
+
+  final bool isPhoto;
+  final String id;
+  final List<String> lines;
+  final String? doctorName;
+}
+
+class MedicineOrder {
+  MedicineOrder({
+    required this.id,
+    required this.number,
+    required this.status,
+    required this.pharmacy,
+    required this.recipientName,
+    required this.phone,
+    required this.address,
+    required this.items,
+    required this.subtotal,
+    required this.deliveryFee,
+    required this.total,
+    required this.paymentMethod,
+    required this.paymentStatus,
+    required this.placedAt,
+    this.note,
+    this.senderNumber,
+    this.transactionId,
+    this.refundTransactionId,
+    this.closedReason,
+    this.acceptedAt,
+    this.packedAt,
+    this.sentAt,
+    this.closedAt,
+    this.sources = const [],
+  });
+
+  factory MedicineOrder.fromJson(Json json) => MedicineOrder(
+        id: json['id'].toString(),
+        number: json['order_no'] as int? ?? 0,
+        status: json['status'] as String? ?? 'placed',
+        pharmacy: Pharmacy.fromJson(json['pharmacy'] as Json),
+        recipientName: json['recipient_name'] as String? ?? '',
+        phone: json['phone'] as String? ?? '',
+        address: json['address'] as String? ?? '',
+        note: json['note'] as String?,
+        items: (json['items'] as List? ?? []).map((item) => OrderItem.fromJson(item as Json)).toList(),
+        subtotal: json['subtotal_bdt'] as int? ?? 0,
+        deliveryFee: json['delivery_fee_bdt'] as int? ?? 0,
+        total: json['total_bdt'] as int? ?? 0,
+        paymentMethod: json['payment_method'] as String? ?? 'cash',
+        paymentStatus: json['payment_status'] as String? ?? 'on_delivery',
+        senderNumber: json['sender_number'] as String?,
+        transactionId: json['transaction_id'] as String?,
+        refundTransactionId: json['refund_transaction_id'] as String?,
+        closedReason: json['closed_reason'] as String?,
+        placedAt: _date(json['placed_at']) ?? DateTime.now(),
+        acceptedAt: _date(json['accepted_at']),
+        packedAt: _date(json['packed_at']),
+        sentAt: _date(json['sent_at']),
+        closedAt: _date(json['closed_at']),
+        sources: (json['sources'] as List? ?? []).map((item) => PrescriptionSource.fromJson(item as Json)).toList(),
+      );
+
+  final String id;
+  final int number;
+
+  /// placed, accepted, packed, on_the_way, delivered, rejected or cancelled
+  final String status;
+  final Pharmacy pharmacy;
+  final String recipientName;
+  final String phone;
+  final String address;
+  final String? note;
+  final List<OrderItem> items;
+  final int subtotal;
+  final int deliveryFee;
+  final int total;
+
+  /// cash, bkash or nagad
+  final String paymentMethod;
+
+  /// on_delivery, checking, paid, not_paid, refund_due or refunded
+  final String paymentStatus;
+  final String? senderNumber;
+  final String? transactionId;
+  final String? refundTransactionId;
+  final String? closedReason;
+  final DateTime placedAt;
+  final DateTime? acceptedAt;
+  final DateTime? packedAt;
+  final DateTime? sentAt;
+  final DateTime? closedAt;
+
+  /// Only the pharmacy is sent these
+  final List<PrescriptionSource> sources;
+
+  bool get isStopped => status == 'rejected' || status == 'cancelled';
+  bool get canCancel => status == 'placed' || status == 'accepted';
+  bool get isCash => paymentMethod == 'cash';
+}
+
+class MedicinePage {
+  MedicinePage({required this.items, required this.total});
+
+  factory MedicinePage.fromJson(Json json) => MedicinePage(
+        items: (json['items'] as List? ?? []).map((item) => PharmacyMedicine.fromJson(item as Json)).toList(),
+        total: json['total'] as int? ?? 0,
+      );
+
+  final List<PharmacyMedicine> items;
+  final int total;
+}

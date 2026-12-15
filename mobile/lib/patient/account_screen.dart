@@ -5,13 +5,27 @@ import '../main.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
+/// Opens the account screen from the top of each patient tab.
+class AccountButton extends StatelessWidget {
+  const AccountButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: 'Account',
+        icon: const Icon(Icons.account_circle_outlined),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountScreen())),
+      );
+}
+
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final auth = AuthScope.of(context);
-    final profile = auth.profile!;
+    final profile = auth.profile;
+    // Signed out, while this screen is still closing
+    if (profile == null) return const Scaffold();
     final isPatient = profile.role == 'patient';
     return Scaffold(
       appBar: AppBar(title: const Text('Account')),
@@ -56,7 +70,11 @@ class AccountScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Sign out'),
-              onTap: auth.signOut,
+              onTap: () {
+                // A patient opens this over the tabs, so it closes before the sign in screen shows
+                Navigator.popUntil(context, (route) => route.isFirst);
+                auth.signOut();
+              },
             ),
           ]),
         ),

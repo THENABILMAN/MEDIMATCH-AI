@@ -7,6 +7,7 @@ import 'auth/auth_screens.dart';
 import 'config.dart';
 import 'doctor/doctor_shell.dart';
 import 'patient/patient_shell.dart';
+import 'pharmacy/pharmacy_shell.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
 
@@ -74,6 +75,7 @@ class _Home extends StatelessWidget {
     return switch (profile.role) {
       'doctor' => const DoctorShell(),
       'assistant' => const AssistantShell(),
+      'pharmacy' => const PharmacyShell(),
       'admin' => const _AdminNotice(),
       _ => const PatientShell(),
     };

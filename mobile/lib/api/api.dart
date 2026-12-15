@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -33,15 +34,31 @@ class Api {
     final uri = Uri.parse('${Config.apiBaseUrl}$path').replace(
       queryParameters: query == null || query.isEmpty ? null : query,
     );
+    final request = http.Request(method, uri);
+    if (body != null) {
+      request
+        ..headers['Content-Type'] = 'application/json'
+        ..body = jsonEncode(body);
+    }
+    return _deliver(request);
+  }
+
+  /// Sends one file, with any form fields that go with it.
+  Future<dynamic> _upload(String path, List<int> bytes, String fileName, {Map<String, String> fields = const {}}) =>
+      _deliver(
+        http.MultipartRequest('POST', Uri.parse('${Config.apiBaseUrl}$path'))
+          ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName))
+          ..fields.addAll(fields),
+      );
+
+  Future<dynamic> _deliver(http.BaseRequest request) async {
     final token = _token();
-    final request = http.Request(method, uri)
-      ..headers.addAll({
-        if (token != null) 'Authorization': 'Bearer $token',
-        if (body != null) 'Content-Type': 'application/json',
-        // ngrok's free plan can answer with a warning page instead, unless this is sent
-        'ngrok-skip-browser-warning': '1',
-      });
-    if (body != null) request.body = jsonEncode(body);
+    request.headers.addAll({
+      if (token != null) 'Authorization': 'Bearer $token',
+      // ngrok's free plan can answer with a warning page instead, unless this is sent.
+      // A browser asks the API's permission for extra headers first, and is refused
+      if (!kIsWeb) 'ngrok-skip-browser-warning': '1',
+    });
 
     final http.Response response;
     try {
@@ -262,32 +279,139 @@ class Api {
       (await _send('GET', '/records/reports/$reportId/url') as Json)['url'] as String;
 
   /// Sends a photo or PDF of a test result to the doctor who wrote the record.
-  Future<void> uploadReport(String recordId, {required List<int> bytes, required String fileName, String? note}) async {
-    final request = http.MultipartRequest('POST', Uri.parse('${Config.apiBaseUrl}/records/$recordId/reports'));
-    final token = _token();
-    request.headers.addAll({
-      if (token != null) 'Authorization': 'Bearer $token',
-      'ngrok-skip-browser-warning': '1',
-    });
-    request.files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
-    if (note != null && note.trim().isNotEmpty) request.fields['note'] = note.trim();
+  Future<void> uploadReport(String recordId, {required List<int> bytes, required String fileName, String? note}) =>
+      _upload('/records/$recordId/reports', bytes, fileName,
+          fields: {if (note != null && note.trim().isNotEmpty) 'note': note.trim()});
 
-    final http.Response response;
-    try {
-      response = await http.Response.fromStream(await _http.send(request).timeout(const Duration(seconds: 120)));
-    } catch (_) {
-      throw ApiError(0, "Can't reach MediMatch. Check your connection and try again.");
-    }
-    if (response.statusCode >= 400) {
-      Object? data;
-      try {
-        data = jsonDecode(utf8.decode(response.bodyBytes));
-      } on FormatException {
-        data = null;
-      }
-      throw ApiError(response.statusCode, _detail(data, response.statusCode));
-    }
-  }
+  // Medicines
+
+  /// The medicines are read on our own computer, which takes about 20 seconds.
+  Future<PrescriptionRead> uploadPrescription({required List<int> bytes, required String fileName}) async =>
+      PrescriptionRead.fromJson(await _upload('/prescriptions', bytes, fileName) as Json);
+
+  /// A link to the photo that works for a few minutes, for the patient and the pharmacy they ordered from.
+  Future<String> prescriptionUrl(String id) async =>
+      (await _send('GET', '/prescriptions/$id/url') as Json)['url'] as String;
+
+  /// The medicines a MediMatch doctor sent, matched to what the pharmacy sells.
+  Future<List<ReadLine>> recordMedicines(String recordId) async =>
+      (await _send('GET', '/prescriptions/from-record/$recordId') as List)
+          .map((item) => ReadLine.fromJson(item as Json))
+          .toList();
+
+  Future<List<PharmacyMedicine>> searchMedicines(String search) async =>
+      _medicines(await _send('GET', '/medicines', query: {'search': search}));
+
+  /// Other brands with the same generic, strength and form.
+  Future<List<PharmacyMedicine>> otherBrands(String medicineId) async =>
+      _medicines(await _send('GET', '/medicines/$medicineId/alternatives'));
+
+  static List<PharmacyMedicine> _medicines(dynamic list) =>
+      (list as List).map((item) => PharmacyMedicine.fromJson(item as Json)).toList();
+
+  Future<Cart> cart() async => Cart.fromJson(await _send('GET', '/cart') as Json);
+
+  /// Adds medicines, with the prescription photo or record they come from.
+  Future<Cart> addToCart(Map<String, int> quantities, {String? prescriptionId, String? recordId}) async =>
+      Cart.fromJson(await _send('POST', '/cart/items', body: {
+        'items': [
+          for (final MapEntry(key: id, value: quantity) in quantities.entries)
+            {'medicine_id': id, 'quantity': quantity, 'prescription_id': ?prescriptionId, 'record_id': ?recordId},
+        ],
+      }) as Json);
+
+  Future<Cart> setQuantity(String medicineId, int quantity) async =>
+      Cart.fromJson(await _send('PATCH', '/cart/items/$medicineId', body: {'quantity': quantity}) as Json);
+
+  Future<Cart> swapBrand(String medicineId, String otherId) async =>
+      Cart.fromJson(await _send('PATCH', '/cart/items/$medicineId', body: {'swap_to': otherId}) as Json);
+
+  Future<Cart> removeFromCart(String medicineId) async =>
+      Cart.fromJson(await _send('DELETE', '/cart/items/$medicineId') as Json);
+
+  /// [expectedTotal] is what the patient was shown. The server refuses the order if it has changed.
+  Future<MedicineOrder> placeOrder({
+    required String name,
+    required String phone,
+    required String address,
+    required String note,
+    required int expectedTotal,
+    ({String method, String senderNumber, String transactionId})? payment,
+  }) async =>
+      MedicineOrder.fromJson(await _send('POST', '/orders', body: {
+        'recipient_name': name,
+        'phone': phone,
+        'address': address,
+        'note': note,
+        'expected_total_bdt': expectedTotal,
+        'payment': payment == null
+            ? null
+            : {
+                'method': payment.method,
+                'sender_number': payment.senderNumber,
+                'transaction_id': payment.transactionId,
+              },
+      }) as Json);
+
+  Future<List<MedicineOrder>> myOrders() async => _orders(await _send('GET', '/orders/me'));
+
+  static List<MedicineOrder> _orders(dynamic list) =>
+      (list as List).map((item) => MedicineOrder.fromJson(item as Json)).toList();
+
+  Future<MedicineOrder> order(String id) async =>
+      MedicineOrder.fromJson(await _send('GET', '/orders/$id') as Json);
+
+  Future<void> cancelOrder(String id) => _send('POST', '/orders/$id/cancel', body: {'reason': ''});
+
+  // The pharmacy's own side
+
+  Future<Pharmacy> myPharmacy() async => Pharmacy.fromJson(await _send('GET', '/pharmacy/me') as Json);
+
+  Future<Pharmacy> savePharmacy({
+    required bool isOpen,
+    required int deliveryFee,
+    required String address,
+    required String phone,
+    required String paymentNumber,
+  }) async =>
+      Pharmacy.fromJson(await _send('PUT', '/pharmacy/me', body: {
+        'is_open': isOpen,
+        'delivery_fee_bdt': deliveryFee,
+        'address': address,
+        'phone': phone,
+        'payment_number': paymentNumber,
+      }) as Json);
+
+  /// [view] is new, active, refunds or done.
+  Future<List<MedicineOrder>> pharmacyOrders(String view) async =>
+      _orders(await _send('GET', '/pharmacy/orders', query: {'view': view}));
+
+  Future<int> waitingOrders() async =>
+      (await _send('GET', '/pharmacy/orders/waiting') as Json)['waiting'] as int? ?? 0;
+
+  Future<MedicineOrder> pharmacyOrder(String id) async =>
+      MedicineOrder.fromJson(await _send('GET', '/pharmacy/orders/$id') as Json);
+
+  /// [step] is accept, pack, send or deliver.
+  Future<void> stepOrder(String id, String step) => _send('POST', '/pharmacy/orders/$id/$step');
+
+  Future<void> rejectOrder(String id, {required String reason, required bool moneyReceived}) =>
+      _send('POST', '/pharmacy/orders/$id/reject', body: {'reason': reason, 'money_received': moneyReceived});
+
+  /// A null [transactionId] says the patient's money never arrived, so nothing is owed.
+  Future<void> refundOrder(String id, {String? transactionId}) => _send('POST', '/pharmacy/orders/$id/refund',
+      body: transactionId == null ? {'never_received': true} : {'transaction_id': transactionId});
+
+  Future<MedicinePage> pharmacyMedicines({String search = '', int offset = 0}) async =>
+      MedicinePage.fromJson(await _send('GET', '/pharmacy/medicines', query: {
+        if (search.isNotEmpty) 'search': search,
+        'limit': '30',
+        'offset': '$offset',
+      }) as Json);
+
+  Future<PharmacyMedicine> saveMedicine(String id, {required double price, required bool inStock}) async =>
+      PharmacyMedicine.fromJson(await _send('PUT', '/pharmacy/medicines/$id',
+          body: {'price_bdt': price, 'in_stock': inStock}) as Json);
 
   // Chamber assistants
 

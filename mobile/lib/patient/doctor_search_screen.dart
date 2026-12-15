@@ -4,6 +4,7 @@ import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'account_screen.dart';
 import 'doctor_detail_screen.dart';
 
 class DoctorSearchScreen extends StatefulWidget {
@@ -77,7 +78,7 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Find a doctor')),
+        appBar: AppBar(title: const Text('Find a doctor'), actions: const [AccountButton()]),
         body: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),

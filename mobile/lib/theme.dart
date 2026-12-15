@@ -33,6 +33,7 @@ ThemeData buildTheme() {
     onSurface: Palette.ink,
     surfaceContainerHighest: Palette.primaryTint,
     outline: Palette.border,
+    outlineVariant: Palette.border,
   );
   final text = GoogleFonts.manropeTextTheme().apply(
     bodyColor: Palette.ink,
@@ -117,7 +118,9 @@ ThemeData buildTheme() {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Palette.surface,
-      indicatorColor: Palette.primaryTint,
+      indicatorColor: Palette.canvas,
+      // Without this the picked tab's icon is white on near white
+      iconTheme: const WidgetStatePropertyAll(IconThemeData(color: Palette.ink)),
       labelTextStyle: WidgetStatePropertyAll(text.labelMedium?.copyWith(fontWeight: FontWeight.w600)),
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),

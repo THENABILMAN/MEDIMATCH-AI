@@ -6,6 +6,7 @@ import '../doctor/record_editor_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/desk.dart';
+import 'account_screen.dart';
 import 'messages_screen.dart';
 import 'pay_deposit_screen.dart';
 
@@ -19,7 +20,7 @@ class AppointmentsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: const Text('Appointments'),
-          actions: [if (!forDoctor) const _MessagesButton()],
+          actions: [if (!forDoctor) ...const [_MessagesButton(), AccountButton()]],
         ),
         body: Loader<List<Appointment>>(
           load: Api.instance.myAppointments,
