@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import 'cloth.dart';
 import 'common.dart';
 
 /// A record laid out like a printed prescription.
@@ -28,101 +29,111 @@ class RecordView extends StatelessWidget {
           ]),
         );
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (r.replacedById != null) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Palette.warningTint, borderRadius: BorderRadius.circular(12)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Your doctor corrected this record.',
-                    style: TextStyle(color: Palette.warning, fontWeight: FontWeight.w700)),
-                if (onOpenRecord != null)
-                  TextButton(
-                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                    onPressed: () => onOpenRecord!(r.replacedById!),
-                    child: const Text('Open the corrected version'),
-                  ),
-              ]),
-            ),
-            const SizedBox(height: 12),
-          ],
-          Text(r.doctorName, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-          for (final line in r.doctorDetails) Text(line, style: const TextStyle(color: Palette.muted)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 16, runSpacing: 4, children: [
-            Text('Patient: ${r.patientName}', style: const TextStyle(fontWeight: FontWeight.w600)),
-            if (r.sentAt != null) Text('Date: ${formatDay(r.sentAt!)}') else const Tag('Draft', color: Palette.warning, background: Palette.warningTint),
-            if (r.visitTime != null) Text('Visit: ${formatDay(r.visitTime!)}'),
-          ]),
-          if (r.replacesId != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('This corrects an earlier record.', style: const TextStyle(color: Palette.muted)),
-            ),
-          if ((r.diagnosis ?? '').isNotEmpty) section('What the doctor found', Text(r.diagnosis!)),
-          if (r.medicines.isNotEmpty)
-            section(
-              'Medicines',
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final (index, m) in r.medicines.indexed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      SizedBox(width: 24, child: Text('${index + 1}.', style: const TextStyle(color: Palette.muted))),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(m.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                          if (m.line.isNotEmpty) Text(m.line),
-                          if (m.instructions.isNotEmpty) Text(m.instructions, style: const TextStyle(color: Palette.muted)),
-                        ]),
-                      ),
-                    ]),
-                  ),
-              ]),
-            ),
-          if (r.tests.isNotEmpty)
-            section(
-              'Tests to do',
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final t in r.tests)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(t.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      if (t.note.isNotEmpty) Text(t.note, style: const TextStyle(color: Palette.muted)),
-                    ]),
-                  ),
-              ]),
-            ),
-          if ((r.advice ?? '').isNotEmpty) section('Advice', Text(r.advice!)),
-          if (r.followUpDate != null) section('Come back on', Text(formatDay(r.followUpDate!))),
-          if ((r.privateNote ?? '').isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Palette.canvas, borderRadius: BorderRadius.circular(12)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Row(children: [
-                  Icon(Icons.lock_outline, size: 16),
-                  SizedBox(width: 4),
-                  Text('Private note', style: TextStyle(fontWeight: FontWeight.w700)),
+    return StitchEdge(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (r.replacedById != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Palette.warningTint, borderRadius: BorderRadius.circular(12)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Your doctor corrected this record.',
+                      style: TextStyle(color: Palette.warning, fontWeight: FontWeight.w700)),
+                  if (onOpenRecord != null)
+                    TextButton(
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      onPressed: () => onOpenRecord!(r.replacedById!),
+                      child: const Text('Open the corrected version'),
+                    ),
                 ]),
-                const SizedBox(height: 4),
-                Text(r.privateNote!),
-              ]),
+              ),
+              const SizedBox(height: 12),
+            ],
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Initials(r.doctorName, size: 56),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(r.doctorName, style: Headings.medium),
+                  for (final line in r.doctorDetails) Text(line, style: const TextStyle(color: Palette.muted)),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 14),
+            Wrap(spacing: 16, runSpacing: 4, children: [
+              Text('Patient: ${r.patientName}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              if (r.sentAt != null) Text('Date: ${formatDay(r.sentAt!)}') else const Tag('Draft', color: Palette.warning, background: Palette.warningTint),
+              if (r.visitTime != null) Text('Visit: ${formatDay(r.visitTime!)}'),
+            ]),
+            if (r.replacesId != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('This corrects an earlier record.', style: const TextStyle(color: Palette.muted)),
+              ),
+            if ((r.diagnosis ?? '').isNotEmpty) section('What the doctor found', Text(r.diagnosis!)),
+            if (r.medicines.isNotEmpty)
+              section(
+                'Medicines',
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final (index, m) in r.medicines.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        SizedBox(width: 24, child: Text('${index + 1}.', style: const TextStyle(color: Palette.muted))),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(m.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                            if (m.line.isNotEmpty) Text(m.line),
+                            if (m.instructions.isNotEmpty) Text(m.instructions, style: const TextStyle(color: Palette.muted)),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                ]),
+              ),
+            if (r.tests.isNotEmpty)
+              section(
+                'Tests to do',
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final t in r.tests)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(t.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        if (t.note.isNotEmpty) Text(t.note, style: const TextStyle(color: Palette.muted)),
+                      ]),
+                    ),
+                ]),
+              ),
+            if ((r.advice ?? '').isNotEmpty) section('Advice', Text(r.advice!)),
+            if (r.followUpDate != null) section('Come back on', Text(formatDay(r.followUpDate!))),
+            if ((r.privateNote ?? '').isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Palette.canvas, borderRadius: BorderRadius.circular(12)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Row(children: [
+                    Icon(Icons.lock_outline, size: 16),
+                    SizedBox(width: 4),
+                    Text('Private note', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(r.privateNote!),
+                ]),
+              ),
+            ],
+            const SizedBox(height: 16),
+            const Text(
+              'Take medicines exactly as written. If you feel worse or notice danger signs, call 999 or go to the nearest hospital.',
+              style: TextStyle(color: Palette.muted, fontSize: 14),
             ),
-          ],
-          const SizedBox(height: 16),
-          const Text(
-            'Take medicines exactly as written. If you feel worse or notice danger signs, call 999 or go to the nearest hospital.',
-            style: TextStyle(color: Palette.muted, fontSize: 12),
-          ),
-        ]),
+          ]),
+        ),
       ),
     );
   }

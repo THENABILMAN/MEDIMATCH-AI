@@ -183,7 +183,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             if (_payNow && payTo != null) PayFields(details: _payment, amount: total, payTo: payTo),
             const SizedBox(height: 16),
-            Panel(title: 'Your order', children: [
+            Panel(title: 'Your order', receipt: true, children: [
               for (final item in _cart.items)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),

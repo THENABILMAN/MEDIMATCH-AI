@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import '../widgets/medicines.dart';
 import 'account_screen.dart';
@@ -83,7 +84,7 @@ class _MedicinesScreenState extends State<MedicinesScreen> {
           .pickImage(source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 88);
     } on Exception {
       if (mounted) {
-        showMessage(context, "Couldn't open the photo. Check that MediMatch may use your camera and photos.");
+        showMessage(context, "Couldn't open the photo. Check that Chikitsync may use your camera and photos.");
       }
       return;
     }
@@ -102,7 +103,7 @@ class _MedicinesScreenState extends State<MedicinesScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Medicines'), actions: [
+        appBar: AppBar(title: const Wordmark(), actions: [
           IconButton(
             tooltip: 'Cart',
             onPressed: () => _open(const CartScreen()),
@@ -117,39 +118,41 @@ class _MedicinesScreenState extends State<MedicinesScreen> {
         body: RefreshIndicator(
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-            Panel(title: 'Order from a prescription', children: [
-              const Text(
-                'Lay the page flat in good light and fit all of it in the photo. AI reads the medicines on our own '
-                'computer, then you check each one.',
-                style: TextStyle(color: Palette.muted),
-              ),
-              const SizedBox(height: 12),
-              if (_reading)
-                const Row(children: [
-                  SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)),
-                  SizedBox(width: 12),
-                  Expanded(child: Text('Reading your prescription. This takes about 20 seconds.')),
-                ])
-              else
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  FilledButton.icon(
-                    key: const Key('prescription-camera'),
-                    onPressed: () => _send(ImageSource.camera),
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    label: const Text('Take a photo'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const Key('prescription-gallery'),
-                    onPressed: () => _send(ImageSource.gallery),
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('From gallery'),
-                  ),
-                ]),
-            ]),
+            Masthead(
+              title: 'Order from a prescription',
+              body: 'Lay the page flat in good light and fit all of it in the photo. AI reads the medicines on our own '
+                  'computer, then you check each one.',
+              art: const Sewn(Picture.capsule),
+              child: _reading
+                  ? const Row(children: [
+                      SizedBox.square(
+                        dimension: 24,
+                        child: CircularProgressIndicator(strokeWidth: 3, color: Palette.action),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(child: Text('Reading your prescription. This takes about 20 seconds.')),
+                    ])
+                  : Wrap(spacing: 8, runSpacing: 8, children: [
+                      FilledButton.icon(
+                        key: const Key('prescription-camera'),
+                        onPressed: () => _send(ImageSource.camera),
+                        icon: const Icon(Icons.photo_camera_outlined),
+                        label: const Text('Take a photo'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('prescription-gallery'),
+                        style: onClothButton,
+                        onPressed: () => _send(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('From gallery'),
+                      ),
+                    ]),
+            ),
+            const SizedBox(height: 12),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.description_outlined),
-                title: const Text('Sent by a MediMatch doctor?'),
+                title: const Text('Sent by a Chikitsync doctor?'),
                 subtitle: const Text('Open it in your records and order from there.'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: widget.onOpenRecords,
@@ -175,7 +178,7 @@ class _MedicinesScreenState extends State<MedicinesScreen> {
     if (orders.isEmpty) {
       return const [
         EmptyView(
-          icon: Icons.medication_outlined,
+          art: Sewn(Picture.parcel),
           title: 'No orders yet',
           body: 'Orders you place will appear here, with where they are.',
         ),

@@ -9,6 +9,7 @@ import 'doctor/doctor_shell.dart';
 import 'patient/patient_shell.dart';
 import 'pharmacy/pharmacy_shell.dart';
 import 'theme.dart';
+import 'widgets/cloth.dart';
 import 'widgets/common.dart';
 
 Future<void> main() async {
@@ -18,11 +19,11 @@ Future<void> main() async {
     return;
   }
   await Supabase.initialize(url: Config.supabaseUrl, publishableKey: Config.supabaseAnonKey);
-  runApp(MediMatchApp(auth: AuthController()));
+  runApp(ChikitsyncApp(auth: AuthController()));
 }
 
-class MediMatchApp extends StatelessWidget {
-  const MediMatchApp({super.key, required this.auth});
+class ChikitsyncApp extends StatelessWidget {
+  const ChikitsyncApp({super.key, required this.auth});
 
   final AuthController auth;
 
@@ -30,7 +31,7 @@ class MediMatchApp extends StatelessWidget {
   Widget build(BuildContext context) => AuthScope(
         auth: auth,
         child: MaterialApp(
-          title: 'MediMatch',
+          title: 'Chikitsync',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(),
           home: const _Home(),
@@ -87,7 +88,7 @@ class _Splash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: LogoMark(size: 72)));
+      const Scaffold(backgroundColor: Palette.primary, body: Center(child: LogoMark(size: 88, onCloth: true)));
 }
 
 class _AdminNotice extends StatelessWidget {
@@ -96,9 +97,9 @@ class _AdminNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         body: EmptyView(
-          icon: Icons.admin_panel_settings_outlined,
+          art: const Sewn(Picture.person),
           title: 'Admin tools are on the web',
-          body: 'Verifying doctors, specialties and audit logs are in the MediMatch website.',
+          body: 'Verifying doctors, specialties and audit logs are in the Chikitsync website.',
           action: OutlinedButton(onPressed: AuthScope.of(context).signOut, child: const Text('Sign out')),
         ),
       );
@@ -112,8 +113,8 @@ class _NotConfigured extends StatelessWidget {
         theme: buildTheme(),
         home: const Scaffold(
           body: EmptyView(
-            icon: Icons.settings_outlined,
-            title: 'MediMatch is not configured',
+            art: Sewn(Picture.record),
+            title: 'Chikitsync is not configured',
             body: 'Run with --dart-define-from-file=env.json. See mobile/README.md.',
           ),
         ),

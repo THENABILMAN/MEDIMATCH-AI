@@ -4,8 +4,10 @@ import '../api/api.dart';
 import '../api/models.dart';
 import '../doctor/record_editor_screen.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import '../widgets/desk.dart';
+import '../widgets/stages.dart';
 import 'account_screen.dart';
 import 'messages_screen.dart';
 import 'pay_deposit_screen.dart';
@@ -19,7 +21,7 @@ class AppointmentsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: const Text('Appointments'),
+          title: forDoctor ? const Text('Appointments') : const Wordmark(),
           actions: [if (!forDoctor) ...const [_MessagesButton(), AccountButton()]],
         ),
         body: Loader<List<Appointment>>(
@@ -35,7 +37,7 @@ class AppointmentsScreen extends StatelessWidget {
                 child: ListView(children: [
                   const SizedBox(height: 120),
                   EmptyView(
-                    icon: Icons.event_available_outlined,
+                    art: const Sewn(Picture.calendar),
                     title: 'No appointments yet',
                     body: forDoctor
                         ? 'Patients book the open times you add under Availability.'
@@ -47,9 +49,16 @@ class AppointmentsScreen extends StatelessWidget {
             return RefreshIndicator(
               onRefresh: reload,
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+                if (forDoctor) ?_serving(upcoming),
                 if (upcoming.isNotEmpty) const SectionTitle('Upcoming'),
                 for (final appointment in upcoming)
-                  _AppointmentCard(appointment: appointment, forDoctor: forDoctor, onChanged: reload),
+                  _AppointmentCard(
+                    appointment: appointment,
+                    forDoctor: forDoctor,
+                    // Only the next visit gets the cloth, so it stands out
+                    stage: !forDoctor && appointment == upcoming.first && appointment.serialNo != null,
+                    onChanged: reload,
+                  ),
                 if (past.isNotEmpty) const SectionTitle('Past and cancelled'),
                 for (final appointment in past)
                   _AppointmentCard(appointment: appointment, forDoctor: forDoctor, onChanged: reload),
@@ -58,13 +67,38 @@ class AppointmentsScreen extends StatelessWidget {
           },
         ),
       );
+
+  /// Who the doctor is seeing, while a chamber is open.
+  static Widget? _serving(List<Appointment> upcoming) {
+    final booked = upcoming.where((a) => a.status == 'booked' && a.nowServing != null && a.serialNo != null).toList();
+    final now = booked.where((a) => a.serialNo == a.nowServing).firstOrNull;
+    if (now == null) return null;
+    int place(Appointment a) => a.aheadInQueue ?? a.serialNo!;
+    final rest = booked.where((a) => a != now && a.visitDate == now.visitDate).toList()
+      ..sort((a, b) => place(a).compareTo(place(b)));
+    final next = rest.firstOrNull;
+    return ServingStage(
+      serial: now.serialNo!,
+      patient: now.patientName ?? 'Patient',
+      next: next == null ? null : (serial: next.serialNo!, patient: next.patientName ?? 'Patient'),
+      after: rest.length,
+    );
+  }
 }
 
 class _AppointmentCard extends StatefulWidget {
-  const _AppointmentCard({required this.appointment, required this.forDoctor, required this.onChanged});
+  const _AppointmentCard({
+    required this.appointment,
+    required this.forDoctor,
+    this.stage = false,
+    required this.onChanged,
+  });
 
   final Appointment appointment;
   final bool forDoctor;
+
+  /// Shows the serial, or the queue once it moves, sewn on cloth
+  final bool stage;
   final Future<void> Function() onChanged;
 
   @override
@@ -148,110 +182,115 @@ class _AppointmentCardState extends State<_AppointmentCard> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-              Tag.appointment(a.status),
-            ]),
-            if (subtitle.isNotEmpty) ...[const SizedBox(height: 2), Text(subtitle, style: const TextStyle(color: Palette.muted))],
-            if (a.serialNo != null) ...[
-              const SizedBox(height: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (widget.stage) VisitStage(a),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text('Serial ${a.serialNo}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                const SizedBox(width: 10),
-                Expanded(
+                Expanded(child: Text(title, style: Headings.small)),
+                Tag.appointment(a.status),
+              ]),
+              if (subtitle.isNotEmpty) ...[const SizedBox(height: 2), Text(subtitle, style: const TextStyle(color: Palette.muted))],
+              if (widget.stage)
+                const SizedBox.shrink()
+              else if (a.serialNo != null) ...[
+                const SizedBox(height: 8),
+                Row(children: [
+                  Text('Serial ${a.serialNo}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      [
+                        if (a.opens != null) formatDay(a.opens!),
+                        if (a.start != null) 'turn about ${formatTime(a.start!)}',
+                      ].join(' · '),
+                      style: const TextStyle(color: Palette.muted),
+                    ),
+                  ),
+                ]),
+              ] else if (a.start != null) ...[
+                const SizedBox(height: 8),
+                Row(children: [
+                  const Icon(Icons.schedule, size: 18),
+                  const SizedBox(width: 6),
+                  Text(formatDateTime(a.start!), style: const TextStyle(fontWeight: FontWeight.w600)),
+                ]),
+              ],
+              if (!widget.stage && !widget.forDoctor && a.status == 'booked' && a.patientsAhead != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    [
-                      if (a.opens != null) formatDay(a.opens!),
-                      if (a.start != null) 'turn about ${formatTime(a.start!)}',
-                    ].join(' · '),
-                    style: const TextStyle(color: Palette.muted),
+                    a.patientsAhead == 0
+                        ? 'Now serving serial ${a.nowServing}. It is your turn.'
+                        : 'Now serving serial ${a.nowServing}. ${a.patientsAhead} ahead of you.',
+                    style: const TextStyle(color: Palette.primary, fontWeight: FontWeight.w700),
                   ),
                 ),
-              ]),
-            ] else if (a.start != null) ...[
-              const SizedBox(height: 8),
-              Row(children: [
-                const Icon(Icons.schedule, size: 18),
-                const SizedBox(width: 6),
-                Text(formatDateTime(a.start!), style: const TextStyle(fontWeight: FontWeight.w600)),
-              ]),
-            ],
-            if (!widget.forDoctor && a.status == 'booked' && a.patientsAhead != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  a.patientsAhead == 0
-                      ? 'Now serving serial ${a.nowServing}. It is your turn.'
-                      : 'Now serving serial ${a.nowServing}. ${a.patientsAhead} ahead of you.',
-                  style: const TextStyle(color: Palette.ai, fontWeight: FontWeight.w700),
+              if (!widget.stage && !widget.forDoctor && chamberLine(a).isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(chamberLine(a), style: const TextStyle(color: Palette.warning, fontWeight: FontWeight.w700)),
                 ),
-              ),
-            if (!widget.forDoctor && chamberLine(a).isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(chamberLine(a), style: const TextStyle(color: Palette.warning, fontWeight: FontWeight.w700)),
-              ),
-            if (!widget.forDoctor) _PaymentLine(appointment: a),
-            if (!widget.forDoctor && a.hasDesk && a.doctorId != null && a.isUpcoming)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : _messageChamber,
-                  icon: const Icon(Icons.forum_outlined),
-                  label: const Text('Message the chamber'),
+              if (!widget.forDoctor) _PaymentLine(appointment: a),
+              if (!widget.forDoctor && a.hasDesk && a.doctorId != null && a.isUpcoming)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _messageChamber,
+                    icon: const Icon(Icons.forum_outlined),
+                    label: const Text('Message the chamber'),
+                  ),
                 ),
-              ),
-            if (a.status == 'pending_payment' && !widget.forDoctor) ...[
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, children: [
-                if (a.needsDeposit)
-                  FilledButton(
-                    onPressed: () async {
-                      final paid = await Navigator.push<bool>(
-                        context,
-                        MaterialPageRoute(builder: (_) => PayDepositScreen(appointment: a)),
-                      );
-                      if (paid == true) await widget.onChanged();
-                    },
-                    child: const Text('Pay deposit'),
-                  ),
-                if (a.needsDeposit && !a.chamberOpened)
-                  OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Cancel')),
-              ]),
-            ],
-            if (a.status == 'booked' || (widget.forDoctor && a.status == 'completed')) ...[
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                if (widget.forDoctor && a.status == 'booked' && a.chamberOpened) ...[
-                  FilledButton(
-                    onPressed: _busy ? null : () => _run(() => Api.instance.completeAppointment(a.id), 'Marked as seen'),
-                    child: const Text('Seen'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _busy ? null : () => _run(() => Api.instance.markNoShow(a.id), 'Marked as not coming'),
-                    child: const Text('Didn’t come'),
-                  ),
-                ],
-                if (widget.forDoctor && a.patientId != null)
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _writeRecord,
-                    icon: const Icon(Icons.edit_note),
-                    label: const Text('Write record'),
-                  ),
-                if (a.status == 'booked' && !a.chamberOpened)
-                  OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Cancel')),
-              ]),
-            ],
-          ]),
-        ),
+              if (a.status == 'pending_payment' && !widget.forDoctor) ...[
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, children: [
+                  if (a.needsDeposit)
+                    FilledButton(
+                      onPressed: () async {
+                        final paid = await Navigator.push<bool>(
+                          context,
+                          MaterialPageRoute(builder: (_) => PayDepositScreen(appointment: a)),
+                        );
+                        if (paid == true) await widget.onChanged();
+                      },
+                      child: const Text('Pay deposit'),
+                    ),
+                  if (a.needsDeposit && !a.chamberOpened)
+                    OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Cancel')),
+                ]),
+              ],
+              if (a.status == 'booked' || (widget.forDoctor && a.status == 'completed')) ...[
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  if (widget.forDoctor && a.status == 'booked' && a.chamberOpened) ...[
+                    // Gold for the patient with the doctor now, the one most likely to be done next
+                    (a.nowServing == null || a.nowServing == a.serialNo ? FilledButton.new : OutlinedButton.new)(
+                      onPressed: _busy ? null : () => _run(() => Api.instance.completeAppointment(a.id), 'Marked as seen'),
+                      child: const Text('Seen'),
+                    ),
+                    OutlinedButton(
+                      onPressed: _busy ? null : () => _run(() => Api.instance.markNoShow(a.id), 'Marked as not coming'),
+                      child: const Text('Didn’t come'),
+                    ),
+                  ],
+                  if (widget.forDoctor && a.patientId != null)
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _writeRecord,
+                      icon: const Icon(Icons.edit_note),
+                      label: const Text('Write record'),
+                    ),
+                  if (a.status == 'booked' && !a.chamberOpened)
+                    OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Cancel')),
+                ]),
+              ],
+            ]),
+          ),
+        ]),
       ),
     );
   }
 }
-
 
 /// Where the deposit stands, including any refund.
 class _PaymentLine extends StatelessWidget {

@@ -5,7 +5,9 @@ import '../api/models.dart';
 import '../config.dart';
 import '../main.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
+import '../widgets/stages.dart';
 import 'account_screen.dart';
 import 'doctor_detail_screen.dart';
 
@@ -48,14 +50,11 @@ class _ConsentState extends State<_Consent> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Medi'), actions: const [AccountButton()]),
-      body: ListView(padding: const EdgeInsets.all(24), children: [
-        const LogoMark(size: 56),
+      appBar: AppBar(title: const Wordmark(), actions: const [AccountButton()]),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+        const Masthead(title: 'Before you chat with Medi', art: Lotus()),
         const SizedBox(height: 20),
-        Text('Before you chat with Medi', style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-        const SizedBox(height: 12),
         const Text(
           'Medi is an AI assistant. It asks about your symptoms, tells you what is most likely '
           'going on, and suggests doctors. It can be wrong, it does not prescribe, and a doctor '
@@ -91,6 +90,7 @@ class _ChatState extends State<_Chat> {
   String? _conversationId;
   List<ChatMessage> _messages = [];
   List<String> _chips = [];
+  ChatNotes? _notes;
   bool _loading = true;
   bool _sending = false;
   String? _error;
@@ -110,10 +110,11 @@ class _ChatState extends State<_Chat> {
     try {
       final existing = fresh ? <Conversation>[] : await Api.instance.conversations();
       final conversation = existing.isNotEmpty ? existing.first : await Api.instance.newConversation();
-      final messages = await Api.instance.messages(conversation.id);
+      final history = await Api.instance.history(conversation.id);
       setState(() {
         _conversationId = conversation.id;
-        _messages = messages;
+        _messages = history.messages;
+        _notes = history.notes;
         _chips = [];
       });
       _toBottom();
@@ -140,6 +141,7 @@ class _ChatState extends State<_Chat> {
       setState(() {
         _messages = [..._messages, reply.message];
         _chips = reply.chips;
+        _notes = reply.notes ?? _notes;
       });
     } on ApiError catch (error) {
       // Nothing was saved, so the message goes back in the box to try again
@@ -171,13 +173,15 @@ class _ChatState extends State<_Chat> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Row(children: [LogoMark(size: 28), SizedBox(width: 10), Text('Medi')]),
+        title: const Wordmark(),
         actions: [
           IconButton(tooltip: 'New chat', onPressed: _loading ? null : _newChat, icon: const Icon(Icons.add_comment_outlined)),
           const AccountButton(),
         ],
       ),
       body: Column(children: [
+        // The keyboard needs the room more
+        if (!_loading && _error == null && MediaQuery.viewInsetsOf(context).bottom == 0) MediNotes(_notes),
         const _EmergencyBar(),
         Expanded(child: _body()),
         if (_chips.isNotEmpty && !_sending) _ChipRow(chips: _chips, onTap: _send),
@@ -233,7 +237,7 @@ class _MessageView extends StatelessWidget {
       if (message.recommendations.isNotEmpty) ...[
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 4, 4, 8),
-          child: Text('Doctors for you', style: TextStyle(fontWeight: FontWeight.w700)),
+          child: Text('Doctors for you', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
         ),
         for (final doctor in message.recommendations) _RecommendationCard(doctor: doctor, onBooked: onBooked),
       ],
@@ -283,12 +287,17 @@ class _RecommendationCard extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text(doctor.fullName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+                Initials(doctor.fullName),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(doctor.fullName, style: Headings.small),
+                    Text([doctor.specialties.join(', '), place].where((part) => part.isNotEmpty).join(' · '),
+                        style: const TextStyle(color: Palette.muted)),
+                  ]),
+                ),
                 const Icon(Icons.chevron_right, color: Palette.muted),
               ]),
-              const SizedBox(height: 4),
-              Text([doctor.specialties.join(', '), place].where((part) => part.isNotEmpty).join(' · '),
-                  style: const TextStyle(color: Palette.muted)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 if (!doctor.onlineBooking) Tag.notVerified,
@@ -332,7 +341,7 @@ class _EmergencyCard extends StatelessWidget {
           Text(text, style: const TextStyle(height: 1.4)),
           const SizedBox(height: 12),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: Palette.danger),
+            style: dangerButton,
             onPressed: callEmergency,
             icon: const Icon(Icons.call),
             label: const Text('Call ${Config.emergencyNumber} now'),
@@ -423,17 +432,19 @@ class _Composer extends StatelessWidget {
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => onSend(),
-                decoration: InputDecoration(
-                  hintText: 'Tell Medi how you feel…',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: Palette.border)),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: Palette.border)),
-                ),
+                decoration: const InputDecoration(hintText: 'Tell Medi how you feel…'),
               ),
             ),
             const SizedBox(width: 8),
             IconButton.filled(
               tooltip: 'Send',
               onPressed: sending ? null : onSend,
+              style: IconButton.styleFrom(
+                backgroundColor: Palette.action,
+                foregroundColor: Palette.ink,
+                minimumSize: const Size.square(50),
+                shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
+              ),
               icon: const Icon(Icons.arrow_upward),
             ),
           ]),

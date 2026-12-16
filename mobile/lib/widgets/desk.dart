@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import 'cloth.dart';
 import 'common.dart';
 
 /// What the chamber says about the day, as one line for the patient. Empty when there is no news.
@@ -121,7 +122,7 @@ class _DeskChatScreenState extends State<DeskChatScreen> {
                   ? const Center(child: CircularProgressIndicator())
                   : messages.isEmpty
                       ? EmptyView(
-                          icon: Icons.forum_outlined,
+                          art: const Sewn(Picture.chat),
                           title: 'No messages yet',
                           body: widget.asPatient ? 'Ask the chamber anything about your visit. The doctor’s assistant replies here.' : null,
                         )
@@ -226,7 +227,7 @@ class DeskThreadList extends StatelessWidget {
         child: ListView(children: [
           const SizedBox(height: 120),
           EmptyView(
-            icon: Icons.forum_outlined,
+            art: const Sewn(Picture.chat),
             title: 'No messages yet',
             body: asPatient
                 ? 'Once you have a serial, you can message the doctor’s chamber from your visits.'
@@ -246,6 +247,7 @@ class DeskThreadList extends StatelessWidget {
           return Card(
             child: ListTile(
               onTap: () => onOpen(thread),
+              leading: Initials(asPatient ? thread.doctorName : thread.patientName),
               title: Text(asPatient ? thread.doctorName : thread.patientName,
                   style: TextStyle(fontWeight: thread.unread ? FontWeight.w800 : FontWeight.w600)),
               subtitle: Text(thread.lastMessage ?? 'No messages yet', maxLines: 1, overflow: TextOverflow.ellipsis),

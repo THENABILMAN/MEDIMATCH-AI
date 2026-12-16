@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../main.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 
 /// Opens the account screen from the top of each patient tab.
@@ -33,13 +34,8 @@ class AccountScreen extends StatelessWidget {
         Card(
           child: ListTile(
             contentPadding: const EdgeInsets.all(16),
-            leading: const CircleAvatar(
-              radius: 24,
-              backgroundColor: Palette.primary,
-              foregroundColor: Colors.white,
-              child: Icon(Icons.person),
-            ),
-            title: Text(profile.fullName, style: const TextStyle(fontWeight: FontWeight.w700)),
+            leading: Initials(profile.fullName, size: 56),
+            title: Text(profile.fullName, style: Headings.small),
             subtitle: Text([profile.email, profile.phone].whereType<String>().join('\n')),
             trailing: IconButton(
               tooltip: 'Edit',

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 
 /// A doctor's public profile and its review status.
@@ -82,6 +83,8 @@ class _PracticeFormState extends State<_PracticeForm> {
           for (final specialty in widget.specialties)
             FilterChip(
               label: Text(specialty.name),
+              // The theme's picked style is only read by single-choice chips
+              labelStyle: _chosen.contains(specialty.id) ? Theme.of(context).chipTheme.secondaryLabelStyle : null,
               selected: _chosen.contains(specialty.id),
               onSelected: (on) => setState(() => on ? _chosen.add(specialty.id) : _chosen.remove(specialty.id)),
             ),
@@ -130,7 +133,7 @@ class _PracticeFormState extends State<_PracticeForm> {
         FilledButton(onPressed: _busy ? null : _save, child: Text(doctor == null ? 'Create my profile' : 'Save changes')),
         const SizedBox(height: 12),
         const Text(
-          'Upload your BMDC registration and degree certificates on the MediMatch website, '
+          'Upload your BMDC registration and degree certificates on the Chikitsync website, '
           'so an admin can verify you.',
           style: TextStyle(color: Palette.muted),
         ),
@@ -151,19 +154,14 @@ class _StatusCard extends StatelessWidget {
       'approved' => ('You are verified', 'Patients can find you and book your open times.'),
       'pending' => ('Awaiting review', 'An admin is checking your details. Patients see you once approved.'),
       'rejected' => ('Not approved', 'Update your details and they will be reviewed again.'),
-      _ => ('Suspended', 'Patients cannot see you right now. Contact MediMatch.'),
+      _ => ('Suspended', 'Patients cannot see you right now. Contact Chikitsync.'),
     };
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (status != null) Tag.verification(status!),
-          if (status != null) const SizedBox(height: 8),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-          const SizedBox(height: 4),
-          Text(body, style: const TextStyle(color: Palette.muted)),
-        ]),
-      ),
-    );
+    // Half the flower is sewn while the team checks, and all of it once they are done
+    final done = switch (status) {
+      'approved' => petals,
+      'pending' => petals ~/ 2,
+      _ => 0,
+    };
+    return Masthead(title: title, body: body, art: Lotus(done: done));
   }
 }

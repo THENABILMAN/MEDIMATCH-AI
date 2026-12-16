@@ -6,6 +6,7 @@ import '../api/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/medicines.dart';
+import '../widgets/stages.dart';
 
 /// One order as the patient follows it. It refreshes on its own as the pharmacy moves it on.
 class OrderScreen extends StatefulWidget {
@@ -54,8 +55,8 @@ class _OrderScreenState extends State<OrderScreen> {
             onRefresh: reload,
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
               OrderHeading(order),
-              Panel(title: 'Where it is', children: [OrderProgress(order)]),
-              Panel(title: 'Medicines', children: [OrderItems(order)]),
+              OrderProgress(order),
+              Panel(title: 'Medicines', receipt: true, children: [OrderItems(order)]),
               Panel(title: 'Deliver to', children: [
                 Text(order.recipientName),
                 Text(order.phone),

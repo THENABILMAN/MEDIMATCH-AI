@@ -7,14 +7,16 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/api.dart';
 import '../config.dart';
 import '../theme.dart';
+import 'cloth.dart';
 
-/// The MediMatch mark: two rings, the patient and the doctor, with a cross where they meet.
+/// The Chikitsync mark: a ring closed by a gold stitch, the doctor's part, around the cross of care.
 class LogoMark extends StatelessWidget {
-  const LogoMark({super.key, this.size = 32, this.color = Palette.ink, this.cross = Palette.surface});
+  const LogoMark({super.key, this.size = 32, this.onCloth = false});
 
   final double size;
-  final Color color;
-  final Color cross;
+
+  /// White on indigo, instead of indigo on white
+  final bool onCloth;
 
   // A list stretches its children to full width, so the mark keeps its own size and sits at the start
   @override
@@ -22,60 +24,67 @@ class LogoMark extends StatelessWidget {
         alignment: AlignmentDirectional.centerStart,
         widthFactor: 1,
         heightFactor: 1,
-        child: SizedBox.square(dimension: size, child: CustomPaint(painter: _LogoPainter(color, cross))),
+        child: SizedBox.square(
+          dimension: size,
+          child: CustomPaint(painter: _LogoPainter(onCloth ? Colors.white : Palette.primary)),
+        ),
       );
 }
 
 class _LogoPainter extends CustomPainter {
-  _LogoPainter(this.color, this.cross);
+  _LogoPainter(this.ring);
 
-  final Color color;
-  final Color cross;
+  final Color ring;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.shortestSide / 40);
-    final ring = Paint()
+    canvas.scale(size.shortestSide / 100);
+    Paint line(Color color, double width, StrokeCap cap) => Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
-    canvas.drawCircle(const Offset(15, 20), 11, ring);
-    canvas.drawCircle(const Offset(25, 20), 11, ring);
-    final lens = Path()
-      ..moveTo(20, 10.2)
-      ..arcToPoint(const Offset(20, 29.8), radius: const Radius.circular(11))
-      ..arcToPoint(const Offset(20, 10.2), radius: const Radius.circular(11));
-    canvas.drawPath(lens, Paint()..color = color);
-    final plus = Paint()..color = cross;
-    canvas.drawRect(const Rect.fromLTWH(18.75, 16.5, 2.5, 7), plus);
-    canvas.drawRect(const Rect.fromLTWH(16.5, 18.75, 7, 2.5), plus);
+      ..strokeCap = cap
+      ..strokeWidth = width;
+    const circle = Radius.circular(37);
+    final open = Path()
+      ..moveTo(70.7, 80.7)
+      ..arcToPoint(const Offset(70.7, 19.3), radius: circle, largeArc: true);
+    final stitch = Path()
+      ..moveTo(83, 33.2)
+      ..arcToPoint(const Offset(83, 66.8), radius: circle);
+    canvas.drawPath(open, line(ring, 14, StrokeCap.round));
+    canvas.drawPath(stitch, line(Palette.action, 14, StrokeCap.round));
+    final cross = line(Palette.rose, 13, StrokeCap.butt);
+    canvas.drawLine(const Offset(50, 32), const Offset(50, 68), cross);
+    canvas.drawLine(const Offset(32, 50), const Offset(68, 50), cross);
   }
 
   @override
-  bool shouldRepaint(_LogoPainter old) => old.color != color || old.cross != cross;
+  bool shouldRepaint(_LogoPainter old) => old.ring != ring;
 }
 
 class Wordmark extends StatelessWidget {
-  const Wordmark({super.key, this.size = 22});
+  const Wordmark({super.key, this.size = 22, this.onCloth = false});
 
   final double size;
+  final bool onCloth;
 
   @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.titleLarge?.copyWith(
-          fontSize: size,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.5,
-        );
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      LogoMark(size: size * 1.35),
-      const SizedBox(width: 8),
-      Text.rich(TextSpan(style: style, children: const [
-        TextSpan(text: 'Medi'),
-        TextSpan(text: 'Match', style: TextStyle(color: Palette.muted)),
-      ])),
-    ]);
-  }
+  Widget build(BuildContext context) => Semantics(
+        label: 'Chikitsync',
+        excludeSemantics: true,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          LogoMark(size: size * 1.25, onCloth: onCloth),
+          SizedBox(width: size * 0.35),
+          Text.rich(
+            const TextSpan(children: [
+              TextSpan(text: 'Chikit'),
+              TextSpan(text: 's', style: TextStyle(color: Palette.action)),
+              TextSpan(text: 'ync'),
+            ]),
+            style: Headings.medium.copyWith(fontSize: size, color: onCloth ? Colors.white : Palette.primary),
+          ),
+        ]),
+      );
 }
 
 /// Loads a value, and shows loading, error and retry for it.
@@ -195,10 +204,11 @@ class ErrorView extends StatelessWidget {
       );
 }
 
+/// What a screen says when it has nothing to show yet.
 class EmptyView extends StatelessWidget {
-  const EmptyView({super.key, required this.icon, required this.title, this.body, this.action});
+  const EmptyView({super.key, required this.art, required this.title, this.body, this.action});
 
-  final IconData icon;
+  final Art art;
   final String title;
   final String? body;
   final Widget? action;
@@ -208,8 +218,8 @@ class EmptyView extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 44, color: Palette.muted),
-            const SizedBox(height: 12),
+            Patch(art),
+            const SizedBox(height: 20),
             Text(title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
@@ -313,7 +323,7 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
         FilledButton(
-          style: danger ? FilledButton.styleFrom(backgroundColor: Palette.danger) : null,
+          style: danger ? dangerButton : null,
           onPressed: () => Navigator.pop(context, true),
           child: Text(action),
         ),
@@ -337,27 +347,33 @@ class SectionTitle extends StatelessWidget {
 
 /// A titled card, the building block of the order screens.
 class Panel extends StatelessWidget {
-  const Panel({super.key, this.title, required this.children});
+  const Panel({super.key, this.title, this.receipt = false, required this.children});
 
   final String? title;
+
+  /// Sewn round the edge, for a bill
+  final bool receipt;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (title != null) ...[
-                Text(title!, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-              ],
-              ...children,
-            ]),
-          ),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final card = Card(
+      child: Padding(
+        padding: EdgeInsets.all(receipt ? 20 : 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (title != null) ...[
+            Text(title!, style: Headings.small),
+            const SizedBox(height: 8),
+          ],
+          ...children,
+        ]),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: receipt ? StitchEdge(child: card) : card,
+    );
+  }
 }
 
 /// Something the person needs to act on.

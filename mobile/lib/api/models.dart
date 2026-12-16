@@ -1,4 +1,4 @@
-/// Shapes returned by the MediMatch API. Unknown values stay null, never zero.
+/// Shapes returned by the Chikitsync API. Unknown values stay null, never zero.
 library;
 
 typedef Json = Map<String, dynamic>;
@@ -103,7 +103,7 @@ class Doctor {
   final String? designation;
   final String? specialtyText;
 
-  /// Listed from a public directory: not checked by MediMatch, and booked through the hospital.
+  /// Listed from a public directory: not checked by Chikitsync, and booked through the hospital.
   bool get isDirectory => listingSource == 'directory';
 
   String get specialtyNames => specialties.map((s) => s.name).join(', ');
@@ -479,8 +479,47 @@ class ChatMessage {
   final List<Recommendation> recommendations;
 }
 
+/// What Medi has understood so far, for the patient to check.
+class ChatNotes {
+  ChatNotes({this.findings = const [], this.city, this.likely});
+
+  factory ChatNotes.fromJson(Json json) => ChatNotes(
+        findings: _strings(json['findings']),
+        city: json['city'] as String?,
+        likely: json['likely'] as String?,
+      );
+
+  final List<String> findings;
+  final String? city;
+  final String? likely;
+
+  bool get isEmpty => findings.isEmpty && city == null && likely == null;
+
+  List<String> get lines => [
+        for (final finding in findings)
+          if (finding.isNotEmpty) finding[0].toUpperCase() + finding.substring(1),
+        // The API's word for any city
+        if (city != null) city == 'Bangladesh' ? 'Anywhere in Bangladesh' : 'Looking in $city',
+      ];
+}
+
+ChatNotes? _notes(Object? json) => json == null ? null : ChatNotes.fromJson(json as Json);
+
+/// A conversation as it is opened again.
+class ChatHistory {
+  ChatHistory({required this.messages, this.notes});
+
+  factory ChatHistory.fromJson(Json json) => ChatHistory(
+        messages: (json['messages'] as List).map((item) => ChatMessage.fromJson(item as Json)).toList(),
+        notes: _notes(json['notes']),
+      );
+
+  final List<ChatMessage> messages;
+  final ChatNotes? notes;
+}
+
 class ChatReply {
-  ChatReply({required this.message, required this.chips});
+  ChatReply({required this.message, required this.chips, this.notes});
 
   factory ChatReply.fromJson(Json json) => ChatReply(
         message: ChatMessage(
@@ -496,10 +535,12 @@ class ChatReply {
         chips: (json['chips'] as List? ?? [])
             .map((chip) => (chip as Json)['label'].toString())
             .toList(),
+        notes: _notes(json['notes']),
       );
 
   final ChatMessage message;
   final List<String> chips;
+  final ChatNotes? notes;
 }
 
 class Conversation {

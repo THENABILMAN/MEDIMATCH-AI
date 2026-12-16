@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import '../widgets/pay_fields.dart';
 
@@ -68,25 +69,43 @@ class _PayFormState extends State<_PayForm> {
   Widget build(BuildContext context) {
     final a = widget.appointment;
     final amount = formatFee(a.depositBdt?.toDouble());
-    final text = Theme.of(context).textTheme;
     return Form(
       key: _form,
       child: ListView(padding: const EdgeInsets.all(16), children: [
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(a.doctorName ?? 'Your doctor', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-              if (a.serialNo != null)
-                Text('Serial ${a.serialNo}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-              if (a.opens != null)
-                Text('Chamber opens ${formatDateTime(a.opens!)}', style: const TextStyle(color: Palette.muted)),
-              const SizedBox(height: 12),
-              Text('Deposit now (${widget.info.depositPercent}%)', style: const TextStyle(color: Palette.muted)),
-              Text(amount, style: text.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
-              const Text('You pay the rest of the fee at the visit.', style: TextStyle(color: Palette.muted)),
-            ]),
-          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Cloth(
+              radius: 0,
+              child: Row(children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    heightFactor: 1,
+                    child: Motif.quiet(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(a.doctorName ?? 'Your doctor', style: Headings.medium.copyWith(color: Colors.white)),
+                        if (a.serialNo != null)
+                          Text('Serial ${a.serialNo}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        if (a.opens != null) Text('Chamber opens ${formatDateTime(a.opens!)}'),
+                      ]),
+                    ),
+                  ),
+                ),
+                if (a.serialNo != null) ...[
+                  const SizedBox(width: 24),
+                  SizedBox(width: 72, height: 92, child: Motif(Numeral(a.serialNo!))),
+                ],
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Deposit now (${widget.info.depositPercent}%)', style: const TextStyle(color: Palette.muted)),
+                Text(amount, style: Headings.hero),
+                const Text('You pay the rest of the fee at the visit.', style: TextStyle(color: Palette.muted)),
+              ]),
+            ),
+          ]),
         ),
         if (a.holdExpiresAt != null) ...[
           const SizedBox(height: 12),

@@ -7,6 +7,7 @@ import 'pay_deposit_screen.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 
 /// One doctor, with the coming days to take a serial. Pops with true after a booking.
@@ -78,7 +79,6 @@ class _DetailsState extends State<_Details> {
   @override
   Widget build(BuildContext context) {
     final doctor = widget.doctor;
-    final text = Theme.of(context).textTheme;
     final place = [doctor.clinicName, doctor.city].whereType<String>().where((p) => p.isNotEmpty).join(', ');
     return Column(children: [
       Expanded(
@@ -87,12 +87,20 @@ class _DetailsState extends State<_Details> {
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(doctor.fullName, style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-                if (doctor.designation != null) Text(doctor.designation!, style: const TextStyle(color: Palette.muted)),
-                const SizedBox(height: 8),
-                Text(doctor.specialtyNames, style: const TextStyle(fontWeight: FontWeight.w600)),
-                if (place.isNotEmpty) ...[const SizedBox(height: 4), Text(place, style: const TextStyle(color: Palette.muted))],
-                const SizedBox(height: 12),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Initials(doctor.fullName, size: 64),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(doctor.fullName, style: Headings.large.copyWith(fontSize: 24)),
+                      if (doctor.designation != null)
+                        Text(doctor.designation!, style: const TextStyle(color: Palette.muted)),
+                      Text(doctor.specialtyNames, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      if (place.isNotEmpty) Text(place, style: const TextStyle(color: Palette.muted)),
+                    ]),
+                  ),
+                ]),
+                const SizedBox(height: 16),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   doctor.isDirectory ? Tag.notVerified : Tag.verification(doctor.verificationStatus),
                   if (doctor.yearsExperience != null) Tag('${doctor.yearsExperience} years experience'),
@@ -148,7 +156,7 @@ class _DirectoryNote extends StatelessWidget {
             const Text('Contact the hospital to book', style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             const Text(
-              'This doctor is listed from a public directory. MediMatch has not verified them yet, '
+              'This doctor is listed from a public directory. Chikitsync has not verified them yet, '
               'and they cannot be booked in the app.',
             ),
             if (doctor.sourceUrl != null) ...[
@@ -177,7 +185,7 @@ class _DayPicker extends StatelessWidget {
       return const Padding(
         padding: EdgeInsets.only(top: 24),
         child: EmptyView(
-          icon: Icons.event_busy,
+          art: Sewn(Picture.calendar),
           title: 'No serials to take right now',
           body: 'This doctor has no chamber days with serials left in the next two weeks.',
         ),
@@ -228,14 +236,26 @@ class _DayPicker extends StatelessWidget {
       ),
       if (day != null) ...[
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: Palette.primaryTint, borderRadius: BorderRadius.circular(12)),
-          child: Column(children: [
-            _Line('Chamber opens', formatTime(day.opens)),
-            _Line('Your serial', 'Serial ${day.nextSerial}', strong: true),
-            _Line('Your turn', 'About ${formatTime(day.turn)}'),
-            _Line('Serials left', '${day.serialsLeft} of ${day.maxSerials}'),
+        Cloth(
+          child: Row(children: [
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                heightFactor: 1,
+                child: Motif.quiet(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('You will get'),
+                    Text('Serial ${day.nextSerial}', style: Headings.large.copyWith(color: Colors.white)),
+                    const SizedBox(height: 8),
+                    Text('Your turn is about ${formatTime(day.turn)}.'),
+                    Text('The chamber opens at ${formatTime(day.opens)}.'),
+                    Text('${day.serialsLeft} of ${day.maxSerials} serials are left.'),
+                  ]),
+                ),
+              ),
+            ),
+            const SizedBox(width: 24),
+            SizedBox(width: 92, height: 120, child: Motif(Numeral(day.nextSerial))),
           ]),
         ),
       ],
@@ -246,21 +266,4 @@ class _DayPicker extends StatelessWidget {
       ),
     ]);
   }
-}
-
-class _Line extends StatelessWidget {
-  const _Line(this.label, this.value, {this.strong = false});
-
-  final String label;
-  final String value;
-  final bool strong;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(children: [
-          Expanded(child: Text(label, style: const TextStyle(color: Palette.muted))),
-          Text(value, style: TextStyle(fontWeight: strong ? FontWeight.w800 : FontWeight.w600, fontSize: strong ? 18 : 14)),
-        ]),
-      );
 }

@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import '../widgets/desk.dart';
+import '../widgets/stages.dart';
 
 /// One chamber day: the doctor's status, and the patients in the order they will be called.
 class TodayScreen extends StatefulWidget {
@@ -164,29 +166,44 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
+  static Widget? _serving(DayBoard board) {
+    final booked = board.entries.where((e) => e.status == 'booked' && e.serialNo != null).toList();
+    final now = booked.where((e) => e.serialNo == board.nowServing).firstOrNull;
+    if (now == null) return null;
+    final rest = booked.where((e) => e != now).toList();
+    final next = rest.firstOrNull;
+    return ServingStage(
+      serial: now.serialNo!,
+      patient: now.patientName,
+      next: next == null ? null : (serial: next.serialNo!, patient: next.patientName),
+      after: rest.length,
+    );
+  }
+
   Widget _body(DayBoard board, String label) {
     if (!board.sits) {
       return ListView(children: const [
         SizedBox(height: 120),
-        EmptyView(icon: Icons.event_busy_outlined, title: 'No chamber on this day', body: 'The doctor does not sit on this weekday.'),
+        EmptyView(art: Sewn(Picture.calendar), title: 'No chamber on this day', body: 'The doctor does not sit on this weekday.'),
       ]);
     }
     if (board.closed) {
       return ListView(children: const [
         SizedBox(height: 120),
-        EmptyView(icon: Icons.event_busy_outlined, title: 'This day is closed', body: 'Its serials were cancelled and the deposits returned.'),
+        EmptyView(art: Sewn(Picture.calendar), title: 'This day is closed', body: 'Its serials were cancelled and the deposits returned.'),
       ]);
     }
     final waiting = board.entries.where((e) => e.waiting).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
       Text('${widget.doctor.fullName} · $label', style: const TextStyle(color: Palette.muted)),
       const SizedBox(height: 8),
+      ?_serving(board),
       Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              const Expanded(child: Text('Doctor’s status', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+              Expanded(child: Text('Doctor’s status', style: Headings.small)),
               Tag(chamberStatusNames[board.status] ?? board.status,
                   color: board.status == 'in_chamber' ? Palette.success : Palette.muted,
                   background: board.status == 'in_chamber' ? Palette.successTint : Palette.primaryTint),
@@ -204,7 +221,7 @@ class _TodayScreenState extends State<TodayScreen> {
               style: const TextStyle(color: Palette.muted),
             ),
             const SizedBox(height: 10),
-            FilledButton.icon(onPressed: _editStatus, icon: const Icon(Icons.campaign_outlined), label: const Text('Update status')),
+            OutlinedButton.icon(onPressed: _editStatus, icon: const Icon(Icons.campaign_outlined), label: const Text('Update status')),
           ]),
         ),
       ),
@@ -260,7 +277,7 @@ class _QueueCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Card(
-          color: serving ? Palette.successTint : null,
+          color: serving ? Palette.primaryTint : null,
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -288,7 +305,7 @@ class _QueueCard extends StatelessWidget {
                   IconButton(tooltip: 'Move ${entry.patientName} down', onPressed: busy || last ? null : () => onMove('down'), icon: const Icon(Icons.arrow_downward)),
                   IconButton(tooltip: 'Move ${entry.patientName} to the end', onPressed: busy || last ? null : () => onMove('end'), icon: const Icon(Icons.vertical_align_bottom)),
                   if (entry.status == 'booked') ...[
-                    FilledButton(onPressed: busy ? null : onSeen, child: const Text('Seen')),
+                    (serving ? FilledButton.new : OutlinedButton.new)(onPressed: busy ? null : onSeen, child: const Text('Seen')),
                     OutlinedButton(onPressed: busy ? null : onNoShow, child: const Text('Didn’t come')),
                   ],
                   OutlinedButton(onPressed: busy ? null : onAnotherDay, child: const Text('Another day')),

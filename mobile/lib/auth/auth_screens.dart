@@ -1,55 +1,84 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Align(alignment: Alignment.centerLeft, child: Wordmark()),
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(color: Palette.surface, borderRadius: BorderRadius.circular(24)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Say how you feel.\nFind who can help.',
-                    style: text.headlineMedium?.copyWith(fontWeight: FontWeight.w800, height: 1.1, letterSpacing: -1)),
-                const SizedBox(height: 12),
-                Text(
-                  'Tell Medi, our AI assistant, what is wrong in Bangla, English or Banglish. '
-                  'It asks until it has a good idea, then shows doctors who can help.',
-                  style: text.bodyLarge?.copyWith(color: Palette.muted),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          backgroundColor: Palette.surface,
+          // Fills the screen, and scrolls only when large text does not fit a small phone
+          body: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: box.maxHeight),
+                child: IntrinsicHeight(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(
+                      child: Cloth(
+                        radius: 0,
+                        padding: EdgeInsets.fromLTRB(24, 16 + MediaQuery.paddingOf(context).top, 24, 0),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          Motif.quiet(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Wordmark(size: 24, onCloth: true),
+                              const SizedBox(height: 20),
+                              Text('Say how you feel.\nFind who can help.', style: Headings.hero.copyWith(color: Colors.white)),
+                              const SizedBox(height: 8),
+                              const Text('Tell Medi, our AI assistant, in Bangla, English or Banglish. '
+                                  'It asks until it has a good idea, then shows doctors who can help.'),
+                            ]),
+                          ),
+                          const SizedBox(height: 28),
+                          // The face stands on the edge of the cloth
+                          const Expanded(
+                            child: Stack(children: [
+                              SizedBox(height: 120),
+                              Positioned.fill(child: Center(child: AspectRatio(aspectRatio: 0.8, child: Motif(Face())))),
+                            ]),
+                          ),
+                        ]),
+                      ),
+                    ),
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          FilledButton(
+                            onPressed: () =>
+                                Navigator.push(context, MaterialPageRoute(builder: (_) => const RegisterScreen())),
+                            child: const Text('Create an account'),
+                          ),
+                          const SizedBox(height: 10),
+                          const GoogleButton(),
+                          const SizedBox(height: 2),
+                          TextButton(
+                            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignInScreen())),
+                            child: const Text('I have an account, sign in'),
+                          ),
+                          const Text(
+                            'In an emergency, call 999.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Palette.muted, fontSize: 14),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ]),
                 ),
-                const SizedBox(height: 16),
-                Text('In an emergency, call 999.', style: text.bodySmall?.copyWith(color: Palette.muted)),
-              ]),
+              ),
             ),
-            const SizedBox(height: 24),
-            const GoogleButton(),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RegisterScreen())),
-              child: const Text('Create an account'),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignInScreen())),
-              child: const Text('Sign in'),
-            ),
-          ]),
+          ),
         ),
-      ),
-    );
-  }
+      );
 }
 
 class SignInScreen extends StatefulWidget {

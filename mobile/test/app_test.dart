@@ -457,8 +457,8 @@ void main() {
           ]);
       await tester.pumpWidget(app(const AppointmentsScreen()));
       await tester.pumpAndSettle();
-      expect(find.text('Serial 5'), findsOneWidget);
-      expect(find.text('Now serving serial 3. 2 ahead of you.'), findsOneWidget);
+      expect(find.text('2 ahead of you'), findsOneWidget);
+      expect(find.text('Now serving serial 3. You are serial 5.'), findsOneWidget);
     });
 
     testWidgets('once the chamber opens the doctor marks who came', (tester) async {

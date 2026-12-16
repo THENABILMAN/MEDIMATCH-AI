@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 
 /// The days the doctor sits in the next two weeks, to open or close.
@@ -43,7 +44,7 @@ class DaysScreen extends StatelessWidget {
             child: days.isEmpty
                 ? ListView(children: const [
                     SizedBox(height: 120),
-                    EmptyView(icon: Icons.event_busy_outlined, title: 'No chamber days ahead', body: 'The doctor has not set the days they sit.'),
+                    EmptyView(art: Sewn(Picture.calendar), title: 'No chamber days ahead', body: 'The doctor has not set the days they sit.'),
                   ])
                 : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
                     for (final day in days)

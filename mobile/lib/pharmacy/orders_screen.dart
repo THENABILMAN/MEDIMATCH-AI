@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api.dart';
 import '../api/models.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import '../widgets/medicines.dart';
 import 'order_screen.dart';
@@ -56,7 +57,7 @@ class _PharmacyOrdersScreenState extends State<PharmacyOrdersScreen> {
                 if (orders.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 80),
-                    child: EmptyView(icon: Icons.receipt_long_outlined, title: emptyTitle, body: emptyBody),
+                    child: EmptyView(art: const Sewn(Picture.parcel), title: emptyTitle, body: emptyBody),
                   ),
                 for (final order in orders)
                   Padding(

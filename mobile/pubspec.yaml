@@ -1,5 +1,5 @@
 name: medimatch
-description: "MediMatch: find the right doctor with an AI assistant"
+description: "Chikitsync: find the right doctor with an AI assistant"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -38,7 +38,6 @@ dependencies:
   http: ^1.6.0
   intl: ^0.20.3
   url_launcher: ^6.3.3
-  google_fonts: ^9.0.0
   image_picker: ^1.2.4
 
 dev_dependencies:
@@ -74,22 +73,33 @@ flutter:
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 
-  # To add custom fonts to your application, add a fonts section here,
-  # in this "flutter" section. Each entry in this list should have a
-  # "family" key with the font family name, and a "fonts" key with a
-  # list giving the asset and other descriptors for the font. For
-  # example:
-  # fonts:
-  #   - family: Schyler
-  #     fonts:
-  #       - asset: fonts/Schyler-Regular.ttf
-  #       - asset: fonts/Schyler-Italic.ttf
-  #         style: italic
-  #   - family: Trajan Pro
-  #     fonts:
-  #       - asset: fonts/TrajanPro.ttf
-  #       - asset: fonts/TrajanPro_Bold.ttf
-  #         weight: 700
-  #
-  # For details regarding fonts from package dependencies,
-  # see https://flutter.dev/to/font-from-package
+  # Anek by the Anek Project Authors, under the SIL Open Font License: https://github.com/EkType/Anek
+  fonts:
+    - family: Anek Latin
+      fonts:
+        - asset: fonts/AnekLatin-400.ttf
+          weight: 400
+        - asset: fonts/AnekLatin-500.ttf
+          weight: 500
+        - asset: fonts/AnekLatin-600.ttf
+          weight: 600
+        - asset: fonts/AnekLatin-700.ttf
+          weight: 700
+        - asset: fonts/AnekLatin-800.ttf
+          weight: 800
+    - family: Anek Bangla
+      fonts:
+        - asset: fonts/AnekBangla-400.ttf
+          weight: 400
+        - asset: fonts/AnekBangla-600.ttf
+          weight: 600
+        - asset: fonts/AnekBangla-700.ttf
+          weight: 700
+        - asset: fonts/AnekBangla-800.ttf
+          weight: 800
+    - family: Anek Display
+      fonts:
+        - asset: fonts/AnekDisplay-700.ttf
+          weight: 700
+        - asset: fonts/AnekDisplay-800.ttf
+          weight: 800

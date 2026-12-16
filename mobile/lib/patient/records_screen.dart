@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import '../widgets/record_view.dart';
 import 'account_screen.dart';
@@ -18,7 +19,7 @@ class RecordsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Records'), actions: const [AccountButton()]),
+        appBar: AppBar(title: const Wordmark(), actions: const [AccountButton()]),
         body: Loader<List<MedicalRecord>>(
           load: Api.instance.myRecords,
           builder: (context, records, reload) {
@@ -28,7 +29,7 @@ class RecordsScreen extends StatelessWidget {
                 child: ListView(children: const [
                   SizedBox(height: 120),
                   EmptyView(
-                    icon: Icons.description_outlined,
+                    art: Sewn(Picture.record),
                     title: 'Nothing from your doctors yet',
                     body: 'After a visit, your doctor can send you a prescription, tests to do and advice.',
                   ),
@@ -39,13 +40,24 @@ class RecordsScreen extends StatelessWidget {
               onRefresh: reload,
               child: ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                itemCount: records.length,
+                itemCount: records.length + 1,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
-                  final r = records[index];
+                  if (index == 0) {
+                    return const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Masthead(
+                        title: 'Records from your doctors',
+                        body: 'Prescriptions, tests and advice they sent you.',
+                        art: Sewn(Picture.record),
+                      ),
+                    );
+                  }
+                  final r = records[index - 1];
                   return Card(
                     child: ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      leading: Initials(r.doctorName),
                       title: Row(children: [
                         Flexible(
                           child: Text(r.doctorName,

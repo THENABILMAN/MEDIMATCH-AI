@@ -1,4 +1,4 @@
-# MediMatch mobile
+# Chikitsync mobile
 
 The Flutter app for patients, doctors, chamber assistants and the pharmacy. It talks to the same FastAPI backend and Supabase sign-in as the web app. Admin tools stay on the web.
 
@@ -13,7 +13,7 @@ The Flutter app for patients, doctors, chamber assistants and the pharmacy. It t
 
 | Ordering medicines | Running the pharmacy |
 |---|---|
-| Photograph a prescription, or open one a MediMatch doctor sent | See new orders arrive, with a count on the tab |
+| Photograph a prescription, or open one a Chikitsync doctor sent | See new orders arrive, with a count on the tab |
 | Check each medicine that was read. Only an exact match is chosen for you | Compare the photo with the order, then accept it or turn it down with a reason |
 | Change quantities and brands, or add a missing medicine | Pack, send and deliver, and record refunds |
 | Pay cash on delivery, or by bKash or Nagad | Change prices and stock |
@@ -42,6 +42,10 @@ cp env.example.json env.json   # then fill in the values below
 | `SUPABASE_ANON_KEY` | Same as `VITE_SUPABASE_ANON_KEY` in `web/.env` |
 
 For a real phone, start the backend with `--host 0.0.0.0` so the phone can reach it.
+
+## The look
+
+Indigo cloth, gold thread and the Anek fonts, the same as the web app. The rules are in `docs/DESIGN.md`. Colours and text styles are in `lib/theme.dart`. `lib/widgets/cloth.dart` has the pieces to use: `Cloth`, `Motif`, `Masthead`, `Patch`, `StitchEdge` and `Initials`. The stitches are worked out in `lib/stitch/`.
 
 ## Run
 

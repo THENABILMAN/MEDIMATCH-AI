@@ -7,7 +7,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:medimatch/api/api.dart';
 
-/// A fake MediMatch API. Records every request it gets.
+/// A fake Chikitsync API. Records every request it gets.
 class FakeServer {
   final requests = <http.Request>[];
   final routes = <String, FutureOr<Object?> Function(http.Request)>{};

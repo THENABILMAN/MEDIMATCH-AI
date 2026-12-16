@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import '../widgets/medicines.dart';
 import 'checkout_screen.dart';
@@ -111,7 +112,7 @@ class _CartScreenState extends State<CartScreen> {
     final pharmacy = cart.pharmacy;
     if (pharmacy == null || cart.items.isEmpty) {
       return EmptyView(
-        icon: Icons.shopping_cart_outlined,
+        art: const Sewn(Picture.capsule),
         title: 'Your cart is empty',
         body: 'Add a prescription photo and its medicines will be ready for you to check.',
         action: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Go back')),
@@ -134,7 +135,7 @@ class _CartScreenState extends State<CartScreen> {
         ),
         for (final item in cart.items) _item(item),
         Panel(title: 'Add another medicine', children: [MedicineSearch(onAdd: _add)]),
-        Panel(title: 'Your order', children: [
+        Panel(title: 'Your order', receipt: true, children: [
           // Faded while a change is on its way, because the total is about to move
           Opacity(
             opacity: _waiting > 0 ? 0.4 : 1,
@@ -218,7 +219,7 @@ class _OtherBrands extends StatelessWidget {
                   load: () => Api.instance.otherBrands(medicine.id),
                   builder: (context, others, _) => others.isEmpty
                       ? const EmptyView(
-                          icon: Icons.medication_outlined,
+                          art: Sewn(Picture.capsule),
                           title: 'No other brand',
                           body: 'Nothing with the same generic, strength and form is in stock.',
                         )

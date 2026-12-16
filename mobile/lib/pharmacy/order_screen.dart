@@ -6,6 +6,7 @@ import '../api/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/medicines.dart';
+import '../widgets/stages.dart';
 
 /// For each status: the next step, its button, and what is said once it is done.
 const _steps = {
@@ -129,7 +130,7 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
           if (source.isPhoto)
             PrescriptionPhoto(key: ValueKey(source.id), id: source.id)
           else
-            Text('Sent by ${source.doctorName ?? 'a doctor'} on MediMatch',
+            Text('Sent by ${source.doctorName ?? 'a doctor'} on Chikitsync',
                 style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           for (final line in source.lines) Text(line),
@@ -148,7 +149,7 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
           label: Text('Call ${order.phone}'),
         ),
       ]),
-      Panel(title: 'Where it is', children: [OrderProgress(order)]),
+      OrderProgress(order),
     ]);
   }
 

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import 'account_screen.dart';
 import 'doctor_detail_screen.dart';
@@ -78,82 +79,104 @@ class _DoctorSearchScreenState extends State<DoctorSearchScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Find a doctor'), actions: const [AccountButton()]),
-        body: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Column(children: [
-              TextField(
-                key: const Key('doctor-query'),
-                controller: _query,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (_) => _search(),
-                decoration: InputDecoration(
-                  hintText: 'Doctor name, hospital or specialty',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: ListenableBuilder(
-                    listenable: _query,
-                    builder: (context, _) => _query.text.isEmpty
-                        ? const SizedBox.shrink()
-                        : IconButton(
-                            tooltip: 'Clear',
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              _query.clear();
-                              _search();
-                            },
-                          ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String?>(
-                initialValue: _specialty,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Specialty'),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('Any specialty')),
-                  for (final specialty in _specialties)
-                    DropdownMenuItem(value: specialty.name, child: Text(specialty.name, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (value) {
-                  setState(() => _specialty = value);
-                  _search();
-                },
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _city,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (_) => _search(),
-                decoration: InputDecoration(
-                  labelText: 'City',
-                  hintText: 'Dhaka, Chattogram, Sylhet…',
-                  suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _search),
-                ),
-              ),
-            ]),
-          ),
-          Expanded(child: _results()),
-        ]),
+        appBar: AppBar(title: const Wordmark(), actions: const [AccountButton()]),
+        body: RefreshIndicator(
+          onRefresh: _search,
+          child: CustomScrollView(controller: _scroll, slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              sliver: SliverToBoxAdapter(child: _filters()),
+            ),
+            _results(),
+          ]),
+        ),
       );
 
+  Widget _filters() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Masthead(
+          title: 'Find a doctor',
+          art: const Sewn(Picture.search),
+          child: TextField(
+            key: const Key('doctor-query'),
+            controller: _query,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _search(),
+            decoration: InputDecoration(
+              hintText: 'Doctor, hospital or specialty',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: ListenableBuilder(
+                listenable: _query,
+                builder: (context, _) => _query.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : IconButton(
+                        tooltip: 'Clear',
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _query.clear();
+                          _search();
+                        },
+                      ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: DropdownButtonFormField<String?>(
+              initialValue: _specialty,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Specialty'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Any', overflow: TextOverflow.ellipsis)),
+                for (final specialty in _specialties)
+                  DropdownMenuItem(value: specialty.name, child: Text(specialty.name, overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (value) {
+                setState(() => _specialty = value);
+                _search();
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: _city,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _search(),
+              decoration: InputDecoration(
+                labelText: 'City',
+                hintText: 'Dhaka',
+                suffixIcon: IconButton(tooltip: 'Search this city', icon: const Icon(Icons.search), onPressed: _search),
+              ),
+            ),
+          ),
+        ]),
+      ]);
+
   Widget _results() {
-    if (_doctors.isEmpty && _loading) return const Center(child: CircularProgressIndicator());
-    if (_doctors.isEmpty && _error != null) return ErrorView(message: _error!, onRetry: _search);
     if (_doctors.isEmpty) {
-      return const EmptyView(icon: Icons.person_search_outlined, title: 'No doctors found', body: 'Check the spelling, or try fewer words or another city.');
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+                ? ErrorView(message: _error!, onRetry: _search)
+                : const EmptyView(
+                    art: Sewn(Picture.search),
+                    title: 'No doctors found',
+                    body: 'Check the spelling, or try fewer words or another city.',
+                  ),
+      );
     }
-    return RefreshIndicator(
-      onRefresh: _search,
-      child: ListView.separated(
-        controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      sliver: SliverList.separated(
         itemCount: _doctors.length + 1,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           if (index == 0) {
-            return Text('$_total doctors', style: const TextStyle(color: Palette.muted));
+            return Text('${formatCount(_total)} ${_total == 1 ? 'doctor' : 'doctors'}', style: const TextStyle(color: Palette.muted));
           }
           final doctor = _doctors[index - 1];
           return DoctorCard(
@@ -188,16 +211,11 @@ class DoctorCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            CircleAvatar(
-              backgroundColor: Palette.primaryTint,
-              foregroundColor: Palette.ink,
-              child: Text(_initials(doctor.fullName), style: const TextStyle(fontWeight: FontWeight.w700)),
-            ),
+            Initials(doctor.fullName),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(doctor.fullName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                const SizedBox(height: 2),
+                Text(doctor.fullName, style: Headings.small),
                 Text(doctor.specialtyNames, style: const TextStyle(color: Palette.muted)),
                 if (place.isNotEmpty) Text(place, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Palette.muted)),
                 const SizedBox(height: 8),
@@ -213,9 +231,4 @@ class DoctorCard extends StatelessWidget {
       ),
     );
   }
-}
-
-String _initials(String name) {
-  final words = name.replaceAll(RegExp(r'^(Dr\.?|Prof\.?)\s+', caseSensitive: false), '').split(RegExp(r'\s+'));
-  return words.where((w) => w.isNotEmpty).take(2).map((w) => w[0].toUpperCase()).join();
 }

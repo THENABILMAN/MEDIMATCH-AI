@@ -1,11 +1,11 @@
 {
-    "name": "MediMatch",
-    "short_name": "MediMatch",
+    "name": "Chikitsync",
+    "short_name": "Chikitsync",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#EAEAEA",
-    "theme_color": "#161616",
-    "description": "MediMatch: find the right doctor with an AI assistant",
+    "background_color": "#f1f2fb",
+    "theme_color": "#232c9c",
+    "description": "Chikitsync: find the right doctor with an AI assistant",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

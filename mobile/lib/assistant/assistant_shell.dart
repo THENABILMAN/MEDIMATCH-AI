@@ -4,6 +4,7 @@ import '../api/api.dart';
 import '../api/models.dart';
 import '../main.dart';
 import '../patient/account_screen.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import '../widgets/desk.dart';
 import 'days_screen.dart';
@@ -20,9 +21,9 @@ class AssistantShell extends StatelessWidget {
         builder: (context, doctors, reload) => doctors.isEmpty
             ? Scaffold(
                 body: EmptyView(
-                  icon: Icons.badge_outlined,
+                  art: const Sewn(Picture.person),
                   title: 'No doctors yet',
-                  body: 'A doctor adds you as their assistant on the MediMatch website using your Gmail. Then pull to try again.',
+                  body: 'A doctor adds you as their assistant on the Chikitsync website using your Gmail. Then pull to try again.',
                   action: Wrap(spacing: 8, children: [
                     FilledButton(onPressed: reload, child: const Text('Try again')),
                     OutlinedButton(onPressed: AuthScope.of(context).signOut, child: const Text('Sign out')),

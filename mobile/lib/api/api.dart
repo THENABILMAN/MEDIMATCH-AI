@@ -19,7 +19,7 @@ class ApiError implements Exception {
   String toString() => message;
 }
 
-/// The MediMatch API. The signed-in user's Supabase token goes with every request.
+/// The Chikitsync API. The signed-in user's Supabase token goes with every request.
 class Api {
   Api({http.Client? client, String? Function()? token})
       : _http = client ?? http.Client(),
@@ -66,7 +66,7 @@ class Api {
       final streamed = await _http.send(request).timeout(const Duration(seconds: 150));
       response = await http.Response.fromStream(streamed);
     } catch (_) {
-      throw ApiError(0, "Can't reach MediMatch. Check your connection and try again.");
+      throw ApiError(0, "Can't reach Chikitsync. Check your connection and try again.");
     }
 
     final text = utf8.decode(response.bodyBytes);
@@ -129,10 +129,8 @@ class Api {
   Future<Conversation> newConversation() async => Conversation.fromJson(
       await _send('POST', '/chat/conversations', body: {'title': 'Symptom Consultation'}) as Json);
 
-  Future<List<ChatMessage>> messages(String conversationId) async {
-    final detail = await _send('GET', '/chat/conversations/$conversationId') as Json;
-    return (detail['messages'] as List).map((item) => ChatMessage.fromJson(item as Json)).toList();
-  }
+  Future<ChatHistory> history(String conversationId) async =>
+      ChatHistory.fromJson(await _send('GET', '/chat/conversations/$conversationId') as Json);
 
   Future<ChatReply> send(String conversationId, String content) async => ChatReply.fromJson(
       await _send('POST', '/chat/conversations/$conversationId/messages', body: {'content': content})
@@ -293,7 +291,7 @@ class Api {
   Future<String> prescriptionUrl(String id) async =>
       (await _send('GET', '/prescriptions/$id/url') as Json)['url'] as String;
 
-  /// The medicines a MediMatch doctor sent, matched to what the pharmacy sells.
+  /// The medicines a Chikitsync doctor sent, matched to what the pharmacy sells.
   Future<List<ReadLine>> recordMedicines(String recordId) async =>
       (await _send('GET', '/prescriptions/from-record/$recordId') as List)
           .map((item) => ReadLine.fromJson(item as Json))

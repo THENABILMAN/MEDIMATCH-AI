@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import 'record_editor_screen.dart';
 
@@ -35,7 +36,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 child: ListView(children: const [
                   SizedBox(height: 120),
                   EmptyView(
-                    icon: Icons.people_outline,
+                    art: Sewn(Picture.person),
                     title: 'No patients yet',
                     body: 'Patients appear here once they book a visit with you and pay the deposit.',
                   ),
@@ -54,13 +55,14 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 ),
                 const SizedBox(height: 12),
                 if (visible.isEmpty)
-                  const EmptyView(icon: Icons.search_off, title: 'No patient matches'),
+                  const EmptyView(art: Sewn(Picture.search), title: 'No patient matches'),
                 for (final patient in visible)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Card(
                       child: ListTile(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        leading: Initials(patient.fullName),
                         title: Row(children: [
                           Flexible(child: Text(patient.fullName, style: const TextStyle(fontWeight: FontWeight.w700))),
                           if (patient.newReports > 0) ...[

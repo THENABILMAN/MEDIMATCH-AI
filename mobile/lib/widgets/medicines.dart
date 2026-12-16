@@ -295,56 +295,6 @@ class OrderHeading extends StatelessWidget {
       );
 }
 
-/// The order's steps, ticked as the pharmacy moves it on.
-class OrderProgress extends StatelessWidget {
-  const OrderProgress(this.order, {super.key});
-
-  final MedicineOrder order;
-
-  @override
-  Widget build(BuildContext context) {
-    final steps = [
-      ('Order sent', order.placedAt),
-      ('Prescription checked and accepted', order.acceptedAt),
-      ('Medicines packed', order.packedAt),
-      ('On the way', order.sentAt),
-      ('Delivered', order.status == 'delivered' ? order.closedAt : null),
-    ];
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (final (label, time) in steps)
-        // A stopped order has no steps left to wait for
-        if (time != null || !order.isStopped)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(time == null ? Icons.radio_button_unchecked : Icons.check_circle,
-                  color: time == null ? Palette.muted : Palette.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(label,
-                      style: time == null
-                          ? const TextStyle(color: Palette.muted)
-                          : const TextStyle(fontWeight: FontWeight.w600)),
-                  if (time != null) Text(formatDateTime(time), style: const TextStyle(color: Palette.muted, fontSize: 13)),
-                ]),
-              ),
-            ]),
-          ),
-      if (order.isStopped) ...[
-        Text(
-          [
-            order.status == 'rejected' ? 'Turned down' : 'Cancelled',
-            if (order.closedAt != null) formatDateTime(order.closedAt!),
-          ].join(' · '),
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        if ((order.closedReason ?? '').isNotEmpty) Text('Reason: ${order.closedReason}'),
-      ],
-    ]);
-  }
-}
-
 /// What was ordered and what it costs.
 class OrderItems extends StatelessWidget {
   const OrderItems(this.order, {super.key, this.flagUnprescribed = false});
@@ -428,7 +378,7 @@ class DemoNotice extends StatelessWidget {
   Widget build(BuildContext context) => const Padding(
         padding: EdgeInsets.fromLTRB(4, 12, 4, 12),
         child: Text(
-          'This is a university project. Orders are handled inside MediMatch and are not connected to the real '
+          'This is a university project. Orders are handled inside Chikitsync and are not connected to the real '
           'Lazz Pharma shop.',
           style: TextStyle(color: Palette.muted, fontSize: 13),
         ),

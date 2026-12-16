@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api.dart';
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/cloth.dart';
 import '../widgets/common.dart';
 import '../widgets/medicines.dart';
 
@@ -106,7 +107,7 @@ class _StockScreenState extends State<StockScreen> {
     }
     if (items.isEmpty) {
       return const EmptyView(
-        icon: Icons.medication_outlined,
+        art: Sewn(Picture.capsule),
         title: 'No medicines found',
         body: 'Try another name.',
       );
