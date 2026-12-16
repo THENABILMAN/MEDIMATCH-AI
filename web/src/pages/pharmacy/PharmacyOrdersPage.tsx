@@ -51,7 +51,7 @@ export default function PharmacyOrdersPage() {
         ) : orders.data.length === 0 ? (
           <EmptyState title={t(`pharmacy.empty.${view}.title`)} description={t(`pharmacy.empty.${view}.body`)} />
         ) : (
-          <ul className="rounded-xl border border-border bg-surface">
+          <ul className="rounded-2xl border border-border bg-surface">
             {orders.data.map((order) => (
               <OrderRow key={order.id} order={order} to={`/pharmacy/orders/${order.id}`} showName />
             ))}

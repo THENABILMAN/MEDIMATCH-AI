@@ -17,10 +17,10 @@ test('patient goes from chat to recommendations to a booking', async ({ page }) 
   await first.getByRole('link', { name: 'View and Book' }).click()
 
   await expect(page).toHaveURL(/\/doctors\/d1/)
-  await page.getByRole('radiogroup', { name: 'Choose a day' }).getByRole('radio').first().click()
-  await expect(page).toHaveURL(/day=/)
+  // The next day with a place is already chosen
+  await expect(page.getByRole('radiogroup', { name: 'Choose a day' }).getByRole('radio').first()).toBeChecked()
   // The patient already holds serial 1 that day, so they are offered the next one
-  await expect(page.getByText('Serial 2')).toBeVisible()
+  await expect(page.getByText('Serial 2', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Get serial' }).click()
   await page.getByRole('button', { name: 'Confirm Booking' }).click()
 
@@ -204,7 +204,7 @@ test('a chat message that fails offline can be retried without retyping', async 
   await setup(page)
   await page.goto('/chat')
   await expect(page.getByTestId('ai-disclaimer')).toBeVisible()
-  await expect(page.getByText('Hello! I am your MediMatch Assistant.', { exact: false })).toBeVisible()
+  await expect(page.getByText('Hello! I am your Chikitsync Assistant.', { exact: false })).toBeVisible()
 
   await page.route('http://api.test/chat/conversations/conv-1/messages', (route) => route.abort())
   await page.getByLabel('Describe your symptoms').fill('Headache for two days')
@@ -306,6 +306,36 @@ test('the language switch changes the interface and survives a reload', async ({
   await expect(page.locator('html')).toHaveAttribute('lang', 'bn')
   await page.getByRole('button', { name: 'English' }).click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+})
+
+test('the queue moves by itself while a patient waits', async ({ page }) => {
+  await page.clock.install()
+  const backend = await setup(page)
+  backend.startQueue(2)
+  await page.goto('/appointments')
+  await expect(page.getByText('2 more patients, then you')).toBeVisible()
+  await expect(page.getByTestId('queue')).toBeVisible()
+  backend.startQueue(1)
+  await page.clock.runFor(16_000)
+  await expect(page.getByText('1 more patient, then you')).toBeVisible()
+  backend.startQueue(0)
+  await page.clock.runFor(16_000)
+  await expect(page.getByText('It is your turn', { exact: true })).toBeVisible()
+})
+
+test('the notes beside the chat fill in, and name a condition only at the end', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await setup(page)
+  await page.goto('/chat')
+  const notes = page.getByRole('complementary', { name: 'What Medi knows so far' })
+  await expect(notes).toContainText('sews a petal of this flower')
+  await page.getByLabel('Describe your symptoms').fill('Headache and dizziness')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(notes.getByRole('listitem')).toHaveText(['headache', 'dizziness'])
+  await expect(notes).not.toContainText('Most likely')
+  await page.getByRole('button', { name: '2 to 3 days' }).click()
+  await expect(notes).toContainText('Most likely: Migraine')
+  await expect(notes).toContainText('A doctor needs to confirm it.')
 })
 
 test('a first message typed on the home page reaches the chat', async ({ page }) => {
@@ -436,7 +466,7 @@ test('a directory doctor is labelled unverified and points to the hospital inste
   await page.goto('/doctors/d5')
   await expect(page.getByRole('heading', { name: 'Dr. Nusrat Jahan' })).toBeVisible()
   await expect(page.getByText('Not yet verified')).toBeVisible()
-  await expect(page.getByText(/MediMatch has not verified this doctor/)).toBeVisible()
+  await expect(page.getByText(/Chikitsync has not verified this doctor/)).toBeVisible()
   await expect(page.getByTestId('contact-to-book')).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: 'Choose a day' })).toHaveCount(0)
   await expect(page.getByText('Fee not listed')).toBeVisible()

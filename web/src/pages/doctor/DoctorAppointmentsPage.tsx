@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { useAppointments, useCancelAppointment, useCompleteAppointment, useNoShow } from '../../api/hooks'
 import { AppointmentPanel, appointmentTab, AppointmentsSkeleton, type AppointmentTab } from '../../components/domain/appointment-list'
 import { AppointmentRow } from '../../components/domain/appointment-row'
+import { ServingStage } from '../../components/domain/serving-stage'
 import { PageHeader } from '../../components/layout/page-header'
 import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/dialog'
@@ -35,6 +36,12 @@ function byDay(appointments: Appointment[]): [string, Appointment[]][] {
     day,
     items.sort((a, b) => (a.serial_no ?? 0) - (b.serial_no ?? 0)),
   ])
+}
+
+/** Who the doctor calls after this patient. The chamber may have changed the order, so serials alone can't say. */
+function nextInLine(booked: Appointment[], serving: Appointment | undefined): Appointment | undefined {
+  const place = (item: Appointment) => item.patients_ahead ?? item.serial_no ?? 0
+  return booked.filter((item) => item !== serving).sort((a, b) => place(a) - place(b))[0]
 }
 
 export default function DoctorAppointmentsPage() {
@@ -105,7 +112,9 @@ export default function DoctorAppointmentsPage() {
             {days.map(([day, items]) => {
               const first = items[0]
               const opens = first?.session_start
-              const waiting = items.filter((item) => item.status === 'booked').length
+              const booked = items.filter((item) => item.status === 'booked')
+              const serving = tab === 'upcoming' ? booked.find((item) => item.serial_no === first?.now_serving) : undefined
+              const next = nextInLine(booked, serving)
               return (
                 <section key={day} aria-label={opens ? formatDate(opens, i18n.language) : day}>
                   <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
@@ -114,17 +123,29 @@ export default function DoctorAppointmentsPage() {
                       {[
                         opens ? t('appointments.opensAt', { time: formatTime(opens, i18n.language) }) : null,
                         t('appointments.serialCount', { count: items.length }),
-                        tab === 'upcoming' ? t('appointments.waitingCount', { count: waiting }) : null,
+                        tab === 'upcoming' ? t('appointments.waitingCount', { count: booked.length }) : null,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
                     </p>
                   </div>
+                  {serving?.serial_no && (
+                    <ServingStage
+                      serial={serving.serial_no}
+                      patient={serving.patient?.full_name ?? t('appointments.unknownPatient')}
+                      next={
+                        next?.serial_no
+                          ? { serial: next.serial_no, patient: next.patient?.full_name ?? t('appointments.unknownPatient') }
+                          : undefined
+                      }
+                      after={booked.length - 1}
+                    />
+                  )}
                   <AppointmentPanel>
                     {items.map((appointment) => {
-                      const booked = appointment.status === 'booked'
+                      const waits = appointment.status === 'booked'
                       const started = opened(appointment, now)
-                      const writeRecord = (booked || appointment.status === 'completed') && (
+                      const writeRecord = (waits || appointment.status === 'completed') && (
                         <Button asChild variant="secondary" size="sm">
                           <Link
                             to={`/doctor/records/new?patient=${appointment.patient_id}&appointment=${appointment.id}`}
@@ -138,12 +159,12 @@ export default function DoctorAppointmentsPage() {
                       return (
                         <AppointmentRow
                           key={appointment.id}
-                          featured={tab === 'upcoming' && booked && appointment.serial_no === first?.now_serving}
+                          featured={appointment === serving}
                           appointment={appointment}
                           title={appointment.patient?.full_name ?? t('appointments.unknownPatient')}
                           detail={appointment.patient?.phone ?? t('appointments.noPhone')}
                           actions={
-                            booked ? (
+                            waits ? (
                               <>
                                 {started && (
                                   <>

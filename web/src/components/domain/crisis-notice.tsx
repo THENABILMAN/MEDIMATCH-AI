@@ -19,7 +19,7 @@ export function CrisisNotice({ message }: { message: string }) {
       <p className="body-7 mt-3 whitespace-pre-line">{message}</p>
       <a
         href={`tel:${EMERGENCY_NUMBER}`}
-        className="title-2 mt-4 flex h-12 items-center justify-center gap-2 rounded-full bg-primary text-white transition-[background-color,transform] hover:bg-primary-hover active:scale-[0.98]"
+        className="title-2 mt-4 flex h-12 items-center justify-center gap-2 rounded-xl bg-primary text-white transition-[background-color,transform] hover:bg-primary-hover active:scale-[0.98]"
       >
         <Phone aria-hidden className="size-5" />
         {t('chat.callEmergency', { number: EMERGENCY_NUMBER })}

@@ -1,4 +1,4 @@
-# MediMatch AI Web App
+# Chikitsync Web App
 
 The patient, doctor and admin portals, built with React, TypeScript, Vite, Tailwind CSS v4 and Radix.
 

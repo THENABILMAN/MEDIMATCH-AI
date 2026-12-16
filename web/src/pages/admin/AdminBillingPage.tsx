@@ -83,7 +83,7 @@ function PricingForm({ pricing }: { pricing: BillingPricing }) {
       onSubmit={(event) => void handleSubmit(onSubmit)(event)}
       noValidate
       aria-labelledby="prices-title"
-      className="rounded-xl border border-border bg-surface p-4 md:p-6"
+      className="rounded-2xl border border-border bg-surface p-4 md:p-6"
     >
       <h2 id="prices-title" className="heading-6">
         {t('billing.pricesTitle')}

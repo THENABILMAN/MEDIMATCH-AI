@@ -2,50 +2,48 @@ import { Link } from 'react-router-dom'
 import { cn } from '../../lib/cn'
 
 /*
- * The MediMatch mark: two rings, the patient and the doctor, overlap.
- * Where they meet is solid and holds a medical cross, because the match is where care starts.
- * It draws in currentColor, with the cross cut out in the surface colour, so it works on any background.
+ * The Chikitsync mark: the C is a loop, and a gold stitch closes it around a medical cross.
+ * The C draws in currentColor, so the mark works on white and on indigo.
  */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 40 40" fill="none" aria-hidden focusable="false" className={cn('shrink-0', className)}>
-      <circle cx="15" cy="20" r="11" stroke="currentColor" strokeWidth="3" />
-      <circle cx="25" cy="20" r="11" stroke="currentColor" strokeWidth="3" />
-      <path d="M20 10.2A11 11 0 0 1 20 29.8A11 11 0 0 1 20 10.2Z" fill="currentColor" />
-      <path d="M18.75 16.5h2.5v2.25h2.25v2.5h-2.25v2.25h-2.5v-2.25H16.5v-2.5h2.25z" fill="var(--surface)" />
+    <svg viewBox="0 0 100 100" fill="none" aria-hidden focusable="false" className={cn('shrink-0', className)}>
+      <g strokeWidth="13" strokeLinecap="round">
+        <path d="M70.7 80.7A37 37 0 1 1 70.7 19.3" stroke="currentColor" />
+        <path d="M83 33.2A37 37 0 0 1 83 66.8" stroke="var(--action)" />
+      </g>
+      <path
+        d="M50 39.1v21.8M39.1 50h21.8"
+        stroke="var(--rose)"
+        strokeWidth="11.2"
+        strokeLinecap="square"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+/* Chikitsync in Anek Latin ExtraBold, drawn as shapes so it never waits for a font. The gold s is where
+   chikitsa and sync meet */
+function Wordmark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="3 -70 482 88" aria-hidden focusable="false" className={cn('w-auto shrink-0', className)}>
+      <path fill="currentColor" d="M36.2 1.8Q19.8 1.8 11.7 -6.3Q3.7 -14.3 3.7 -29V-35.3Q3.7 -49.7 11.7 -57.7Q19.8 -65.7 35.9 -65.7Q40 -65.7 43.5 -65.1Q47.1 -64.6 50 -63.6Q53 -62.6 55.4 -61.3L56.9 -45.5Q53.2 -47.2 49 -48.4Q44.8 -49.5 39.4 -49.5Q31.1 -49.5 27.2 -45.6Q23.3 -41.7 23.3 -34.9V-29.5Q23.3 -22.6 27.3 -18.6Q31.2 -14.7 40.3 -14.7Q45.4 -14.7 49.6 -15.9Q53.8 -17.2 57.4 -18.8L56 -2.7Q53.6 -1.4 50.6 -0.4Q47.6 0.6 44 1.2Q40.4 1.8 36.2 1.8ZM97.7 0V-26.3Q97.7 -28.8 97.1 -30.7Q96.5 -32.7 94.8 -33.8Q93.1 -34.9 90 -34.9Q87.7 -34.9 85.9 -34.2Q84.2 -33.4 83 -32.2Q81.8 -31 81 -29.4L77.5 -37.2H81.5Q82.3 -41 84.3 -43.9Q86.2 -46.8 89.8 -48.5Q93.3 -50.2 98.6 -50.2Q104.6 -50.2 108.5 -48Q112.4 -45.7 114.4 -41.3Q116.3 -36.8 116.3 -30.1V0ZM62.7 0V-65.8H81.1V-50.2L80.8 -32.7L81.2 -31.9V0ZM122.9 0V-48.8H141.5V0ZM132.2 -52.7Q127.1 -52.7 124.8 -54.9Q122.5 -57.1 122.5 -60.9V-61.2Q122.5 -65 124.8 -67.2Q127.1 -69.5 132.2 -69.5Q137.2 -69.5 139.6 -67.3Q141.9 -65 141.9 -61.2V-60.9Q141.9 -57.1 139.6 -54.9Q137.2 -52.7 132.2 -52.7ZM183 0 167.5 -20.7H164.5V-30.3H167.5L182.6 -48.8H204.6L183.8 -24.4V-27.7L205.4 0ZM148.5 0V-65.8H167V0ZM206.8 0V-48.8H225.3V0ZM216 -52.7Q210.9 -52.7 208.6 -54.9Q206.3 -57.1 206.3 -60.9V-61.2Q206.3 -65 208.6 -67.2Q211 -69.5 216 -69.5Q221.1 -69.5 223.4 -67.3Q225.8 -65 225.8 -61.2V-60.9Q225.8 -57.1 223.4 -54.9Q221.1 -52.7 216 -52.7ZM254.7 1.3Q247 1.3 242.5 -1Q238.1 -3.3 236.3 -7.7Q234.4 -12.1 234.4 -18.6V-41.7H252.8V-21.3Q252.8 -17.7 254.5 -16Q256.1 -14.4 261.2 -14.4Q263.8 -14.4 266.6 -15Q269.4 -15.6 271.5 -16.4L269.8 -1.5Q266.9 -0.2 263.1 0.5Q259.3 1.3 254.7 1.3ZM227.5 -34.5V-48.8H271.1L269.4 -34.5ZM234.7 -47.5 234.7 -60.3 253 -61.7 252.4 -47.5ZM357.5 -14.3 347.2 -9.1 359.2 -48.8H378.4L355.8 17.1H337.1L346.3 -9.8L354.8 -2.3H334.9L320.2 -48.8H339.4L348.1 -14.3ZM415.8 0V-26.3Q415.8 -28.8 415.1 -30.7Q414.5 -32.7 412.8 -33.8Q411.1 -34.9 408.1 -34.9Q405.7 -34.9 403.9 -34.2Q402.2 -33.4 401 -32.2Q399.7 -31 399 -29.4L396.5 -37.2H399.2Q400 -40.9 402 -43.8Q404.1 -46.8 407.6 -48.5Q411.2 -50.2 416.7 -50.2Q422.7 -50.2 426.6 -48Q430.5 -45.7 432.4 -41.3Q434.4 -36.9 434.4 -30.3V0ZM380.7 0V-48.8H399.2L398.6 -34.8L399.3 -33.1V0ZM465.8 1.6Q452.1 1.6 445.5 -4.9Q439 -11.5 439 -23.3V-26.1Q439 -37.5 445.5 -44Q452.1 -50.5 465.7 -50.5Q469 -50.5 472.1 -50.1Q475.2 -49.7 477.8 -48.9Q480.4 -48.1 482.4 -47.1L484 -32.2Q481 -33.7 477.5 -34.6Q473.9 -35.6 469.6 -35.6Q463.2 -35.6 460.4 -33.1Q457.7 -30.6 457.7 -25.9V-23.7Q457.7 -18.9 460.7 -16.3Q463.7 -13.7 470.1 -13.7Q474.3 -13.7 477.7 -14.5Q481.1 -15.4 484.5 -16.8L483 -1.9Q479.8 -0.4 475.4 0.6Q470.9 1.6 465.8 1.6Z" />
+      <path fill="var(--action)" d="M295.7 1.5Q289.1 1.5 283.6 0.5Q278.2 -0.5 274.1 -2L272.4 -16.7Q276.9 -15 282.5 -13.7Q288.1 -12.3 294.3 -12.3Q298.9 -12.3 300.6 -13Q302.4 -13.6 302.4 -15.3V-15.4Q302.4 -16.6 301.5 -17.2Q300.5 -17.9 298.2 -18.3Q295.8 -18.7 291.7 -19.4Q284.2 -20.5 280 -22.5Q275.7 -24.4 273.9 -27.4Q272 -30.4 272 -34.7V-35.1Q272 -43 278 -46.7Q283.9 -50.5 295.4 -50.5Q301.9 -50.5 307.2 -49.5Q312.5 -48.4 316.3 -46.9L317.9 -33.3Q313.6 -34.9 308.3 -35.9Q303 -36.9 297.6 -36.9Q294.4 -36.9 292.7 -36.6Q291 -36.3 290.4 -35.8Q289.8 -35.2 289.8 -34.3V-34.3Q289.8 -33.3 290.5 -32.7Q291.1 -32.1 293.3 -31.6Q295.5 -31.1 299.9 -30.4Q307.2 -29.3 311.7 -27.7Q316.3 -26.1 318.5 -23.2Q320.6 -20.4 320.6 -15.5V-15.3Q320.6 -6.5 314.5 -2.5Q308.4 1.5 295.7 1.5Z" />
     </svg>
   )
 }
 
 /** With `compact`, the smallest phones show the mark alone, so it never sits under the emergency button. */
-export function Logo({ compact }: { compact?: boolean }) {
+export function Logo({ compact, onCloth }: { compact?: boolean; onCloth?: boolean }) {
   return (
     <Link
       to="/"
-      className="flex shrink-0 items-center gap-2 rounded-lg title-2 whitespace-nowrap sm:heading-5"
-      translate="no"
+      aria-label="Chikitsync"
+      className={cn('flex shrink-0 items-center gap-2 rounded-lg text-primary transition-colors', onCloth && 'text-white')}
     >
-      <LogoMark className="size-7 sm:size-8" />
-      <span className={cn(compact && 'max-[399px]:sr-only')}>
-        Medi<span className="text-muted">Match</span>
-      </span>
+      <LogoMark className="size-8 sm:size-9" />
+      <Wordmark className={cn('h-5 translate-y-0.5 sm:h-6', compact && 'max-[399px]:hidden')} />
     </Link>
-  )
-}
-
-/* The large lockup for the hero: mark, name and a short line about what MediMatch does */
-export function LogoLockup({ tagline }: { tagline: string }) {
-  return (
-    <div className="flex items-center gap-3" translate="no">
-      <span className="flex size-14 items-center justify-center rounded-2xl bg-primary text-white sm:size-16">
-        <LogoMark className="size-10 [--surface:var(--primary)] sm:size-12" />
-      </span>
-      <span className="flex flex-col">
-        <span className="heading-5">
-          Medi<span className="text-muted">Match</span>
-        </span>
-        <span className="body-6 text-muted">{tagline}</span>
-      </span>
-    </div>
   )
 }

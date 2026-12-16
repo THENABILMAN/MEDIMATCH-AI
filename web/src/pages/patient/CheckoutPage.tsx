@@ -15,6 +15,7 @@ import { Field } from '../../components/ui/field'
 import { Input, Textarea } from '../../components/ui/input'
 import { ErrorState } from '../../components/ui/query-state'
 import { Skeleton } from '../../components/ui/skeleton'
+import { StitchEdge } from '../../components/ui/stitch'
 import { useToast } from '../../components/ui/toast'
 import { useAuth } from '../../contexts/AuthContext'
 import { errorMessage } from '../../lib/errors'
@@ -71,7 +72,7 @@ function CheckoutForm({ cart }: { cart: Cart }) {
   }
 
   return (
-    <div className="flex flex-col gap-6 rounded-xl border border-border bg-surface p-4 md:p-6">
+    <div className="flex flex-col gap-6 rounded-2xl border border-border bg-surface p-4 md:p-6">
       <form
         id="delivery"
         noValidate
@@ -155,7 +156,8 @@ export default function CheckoutPage() {
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <CheckoutForm cart={cart.data} />
-          <aside className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 md:p-6 lg:self-start">
+          <aside className="relative flex flex-col gap-3 rounded-2xl bg-surface p-6 md:p-8 lg:self-start">
+            <StitchEdge radius={12} />
             <h2 className="heading-6">{t('medicines.checkout.summary')}</h2>
             <ul className="flex flex-col gap-1">
               {cart.data.items.map((item) => (

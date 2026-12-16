@@ -37,7 +37,7 @@ function PharmacyCard({ pharmacy, onRemove }: { pharmacy: AdminPharmacy; onRemov
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 md:p-6">
+    <section className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-4 md:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="heading-5">{pharmacy.name}</h2>
         <Badge tone={pharmacy.is_open ? 'success' : 'neutral'}>

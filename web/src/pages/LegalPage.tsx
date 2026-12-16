@@ -13,7 +13,7 @@ export default function LegalPage({ page }: { page: keyof typeof SECTIONS }) {
   return (
     <article className="page-gutter py-8 md:py-16">
       <div className="mx-auto max-w-[680px]">
-        <title>{`${t(`legal.${page}.title`)} | MediMatch AI`}</title>
+        <title>{`${t(`legal.${page}.title`)} | Chikitsync`}</title>
         <h1 className="heading-3">{t(`legal.${page}.title`)}</h1>
         <p className="body-7 mt-3 text-muted">{t(`legal.${page}.lead`)}</p>
         {SECTIONS[page].map((section) => (

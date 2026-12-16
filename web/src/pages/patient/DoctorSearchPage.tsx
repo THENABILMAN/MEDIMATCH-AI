@@ -4,12 +4,12 @@ import { useDoctorSearch, useSpecialties, useDoctorsDays } from '../../api/hooks
 import { nextOpenDay } from '../../lib/serials'
 import { DoctorCardCompact } from '../../components/domain/doctor-card'
 import { FilterBar } from '../../components/domain/filter-bar'
-import { PageHeader } from '../../components/layout/page-header'
 import { Combobox } from '../../components/ui/combobox'
 import { EmptyState } from '../../components/ui/empty-state'
 import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
 import { Pagination } from '../../components/ui/pagination'
+import { Masthead } from '../../components/ui/masthead'
 import { ErrorState } from '../../components/ui/query-state'
 import { Select } from '../../components/ui/select'
 import { Skeleton } from '../../components/ui/skeleton'
@@ -21,7 +21,7 @@ const SORT_DEFAULT = 'relevance'
 
 function ResultsSkeleton() {
   return (
-    <div role="status" className="rounded-xl border border-border bg-surface">
+    <div role="status" className="rounded-2xl border border-border bg-surface">
       {[0, 1, 2, 3].map((row) => (
         <div key={row} className="flex gap-3 border-b border-border p-4 last:border-b-0 md:p-4">
           <Skeleton className="size-10 rounded-full" />
@@ -66,39 +66,40 @@ export default function DoctorSearchPage() {
 
   return (
     <div className="page-gutter py-6 md:py-8">
-      <PageHeader title={t('search.title')} description={t('search.description')} />
+      <Masthead title={t('search.title')} description={t('search.description')} art={{ kind: 'search' }}>
+        <form
+          role="search"
+          className="flex flex-col gap-2 text-ink sm:flex-row"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const text = new FormData(event.currentTarget).get('q')
+            setFilter({ q: typeof text === 'string' ? text.trim() : '' })
+          }}
+        >
+          <div className="relative flex-1">
+            <MagnifyingGlass aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
+            <Input
+              key={q}
+              type="search"
+              name="q"
+              aria-label={t('search.query')}
+              placeholder={t('search.queryPlaceholder')}
+              autoComplete="off"
+              maxLength={100}
+              defaultValue={q}
+              className="h-12 pl-10 md:h-12"
+              onChange={(event) => {
+                // Clearing the box with its own x button shows every doctor again
+                if (event.target.value === '' && q) setFilter({ q: '' })
+              }}
+            />
+          </div>
+          <Button type="submit" className="h-12">
+            {t('search.submit')}
+          </Button>
+        </form>
+      </Masthead>
 
-      <form
-        role="search"
-        className="mb-4 flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const text = new FormData(event.currentTarget).get('q')
-          setFilter({ q: typeof text === 'string' ? text.trim() : '' })
-        }}
-      >
-        <div className="relative flex-1">
-          <MagnifyingGlass aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
-          <Input
-            key={q}
-            type="search"
-            name="q"
-            aria-label={t('search.query')}
-            placeholder={t('search.queryPlaceholder')}
-            autoComplete="off"
-            maxLength={100}
-            defaultValue={q}
-            className="h-12 pl-10 md:h-12"
-            onChange={(event) => {
-              // Clearing the box with its own x button shows every doctor again
-              if (event.target.value === '' && q) setFilter({ q: '' })
-            }}
-          />
-        </div>
-        <Button type="submit" className="h-12">
-          {t('search.submit')}
-        </Button>
-      </form>
 
       <FilterBar activeCount={activeCount} onClear={() => setFilter({ specialty: '', city: '', max_fee: '', sort_by: '' })}>
         <Field label={t('search.specialty')}>
@@ -192,7 +193,7 @@ export default function DoctorSearchPage() {
             <p className="mb-2 body-6 text-muted" aria-live="polite">
               {t('search.resultCount', { count: search.data.total })}
             </p>
-            <ul className="rounded-xl border border-border bg-surface">
+            <ul className="rounded-2xl border border-border bg-surface">
               {search.data.items.map((doctor, index) => (
                 <li key={doctor.id} className="border-b border-border last:border-b-0">
                   <DoctorCardCompact doctor={doctor} soonest={nextOpenDay(slots[index]?.data)?.session_start} />

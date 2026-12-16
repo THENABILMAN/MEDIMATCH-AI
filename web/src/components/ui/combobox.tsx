@@ -112,7 +112,7 @@ export function Combobox({
           onInteractOutside={(event) => {
             if (anchorRef.current?.contains(event.target as Node)) event.preventDefault()
           }}
-          className="z-50 max-h-72 w-(--radix-popover-trigger-width) overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-overlay"
+          className="z-50 max-h-72 w-(--radix-popover-trigger-width) overflow-y-auto rounded-2xl border border-border bg-surface p-1 shadow-overlay"
         >
           <ul id={listId} role="listbox" aria-label={inputProps['aria-label'] ?? placeholder}>
             {visible.map((option, index) => (

@@ -1,3 +1,4 @@
+import { Sparkle } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
 import { formatTime } from '../../lib/format'
 import type { ChatMessage as ChatMessageType } from '../../types'
@@ -12,7 +13,7 @@ export function ChatMessage({ message }: { message: ChatMessageType }) {
   if (message.sender === 'patient') {
     return (
       <article aria-label={t('chat.youSaid')} className="ml-auto max-w-[85%]">
-        <p className="rounded-xl bg-surface px-4 py-3 whitespace-pre-line">{message.content}</p>
+        <p className="rounded-2xl rounded-br-md bg-primary px-4 py-3 whitespace-pre-line text-white">{message.content}</p>
         <p className="mt-1 text-right caption-5 text-muted tabular">{time}</p>
       </article>
     )
@@ -25,9 +26,14 @@ export function ChatMessage({ message }: { message: ChatMessageType }) {
 
   return (
     <article aria-label={t('chat.assistantSaid')}>
-      <div className="rounded-xl bg-ai-tint px-4 py-3">
-        <p className="caption-4 text-ai">{t('chat.aiLabel')}</p>
-        <p className="mt-1 whitespace-pre-line">{message.content.replaceAll('**', '')}</p>
+      <div className="max-w-[60ch]">
+        <p className="flex items-center gap-1 body-5 text-ai">
+          <Sparkle aria-hidden weight="fill" className="size-4" />
+          <span>Medi</span>
+          <span aria-hidden>·</span>
+          <span>{t('chat.aiLabel')}</span>
+        </p>
+        <p className="mt-1 whitespace-pre-line body-7">{message.content.replaceAll('**', '')}</p>
       </div>
       {recommendations.length > 0 && <RecommendationList recommendations={recommendations} />}
       <p className="mt-1 caption-5 text-muted tabular">{time}</p>

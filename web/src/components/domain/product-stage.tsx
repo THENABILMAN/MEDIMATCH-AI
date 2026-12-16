@@ -1,6 +1,6 @@
-import { CalendarCheck } from '@phosphor-icons/react'
+import { CalendarCheck, Sparkle } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
-import { useDoctorSearch, useDoctorsDays } from '../../api/hooks'
+import { useDoctorSearch, useDoctorsDays, useNextBookable } from '../../api/hooks'
 import { nextOpenDay } from '../../lib/serials'
 import { cn } from '../../lib/cn'
 import { formatDateTime, formatNumber } from '../../lib/format'
@@ -13,14 +13,17 @@ const CANDIDATES = 6
 const SHORTLIST_STEP_MS = 120
 
 function PatientLine({ text }: { text: string }) {
-  return <p className="rise-in ml-auto max-w-[85%] rounded-xl bg-canvas px-4 py-3">{text}</p>
+  return <p className="rise-in ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-3 text-white">{text}</p>
 }
 
 function AssistantLine({ text }: { text: string }) {
   const { t } = useTranslation()
   return (
-    <div className="rise-in rounded-xl bg-ai-tint px-4 py-3">
-      <p className="caption-4 text-ai">{t('chat.aiLabel')}</p>
+    <div className="rise-in">
+      <p className="flex items-center gap-1 caption-4 text-ai">
+        <Sparkle aria-hidden weight="fill" className="size-3" />
+        Medi · {t('chat.aiLabel')}
+      </p>
       <p className="mt-1">{text}</p>
     </div>
   )
@@ -64,16 +67,9 @@ function Shortlist() {
 
 function Booked() {
   const { t, i18n } = useTranslation()
-  const { data } = useDoctorSearch({ page_size: 50 })
-  const doctors = data?.items.slice(0, CANDIDATES) ?? []
-  const days = useDoctorsDays(doctors.map((doctor) => doctor.id))
-  const index = Math.max(
-    days.findIndex((query) => nextOpenDay(query.data)),
-    0
-  )
-  const doctor = doctors[index]
-  const day = nextOpenDay(days[index]?.data)
-  if (!doctor || !day) return null
+  const next = useNextBookable()
+  if (!next) return null
+  const { doctor, day } = next
   return (
     <div className="rise-in rounded-xl bg-primary-tint p-4">
       <p className="flex items-center gap-2 body-5 text-primary-hover">
@@ -112,7 +108,7 @@ export function ProductStage({
     <figure
       data-ui
       aria-label={t('home.exampleLabel')}
-      className={cn('m-0 flex flex-col overflow-hidden rounded-xl border border-border bg-surface', className)}
+      className={cn('m-0 flex flex-col overflow-hidden rounded-2xl border border-border bg-surface', className)}
     >
       <figcaption className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <span className="title-2">{t('chat.title')}</span>

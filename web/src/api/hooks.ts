@@ -6,13 +6,16 @@ import type {
   ChargeStatus,
   Closure,
   DeskMessage,
+  DoctorProfile,
   DoctorProfileInput,
   DoctorSearchParams,
   PaymentSubmission,
   RecordInput,
+  SerialDay,
   TableParams,
   VerificationStatus,
 } from '../types'
+import { nextOpenDay } from '../lib/serials'
 import { api } from './client'
 
 export const keys = {
@@ -140,6 +143,19 @@ export function useDoctorDays(id: string) {
   return useQuery({ queryKey: keys.doctorDays(id), queryFn: () => api.doctors.getDays(id), staleTime: 0 })
 }
 
+const REGISTER_PAGE = 50
+const CANDIDATES = 6
+
+/** A real doctor from the register who still has a serial to give, for the home page to show. */
+export function useNextBookable(): { doctor: DoctorProfile; day: SerialDay } | null {
+  const { data } = useDoctorSearch({ page_size: REGISTER_PAGE })
+  const doctors = data?.items.slice(0, CANDIDATES) ?? []
+  const days = useDoctorsDays(doctors.map((doctor) => doctor.id))
+  const index = days.findIndex((query) => nextOpenDay(query.data))
+  const day = nextOpenDay(days[index]?.data)
+  return day ? { doctor: doctors[index], day } : null
+}
+
 export function useDoctorsDays(ids: string[]) {
   return useQueries({
     queries: ids.map((id) => ({
@@ -160,8 +176,16 @@ export function useBookSerial(doctorId: string) {
     },
   })
 }
+const QUEUE_REFRESH_MS = 15_000
+
 export function useAppointments() {
-  return useQuery({ queryKey: keys.appointments, queryFn: api.appointments.getMy })
+  return useQuery({
+    queryKey: keys.appointments,
+    queryFn: api.appointments.getMy,
+    // While a chamber is seeing patients the queue moves, so it is read again by itself
+    refetchInterval: ({ state }) =>
+      state.data?.some((visit) => visit.status === 'booked' && visit.now_serving) ? QUEUE_REFRESH_MS : false,
+  })
 }
 
 export function useCancelAppointment() {

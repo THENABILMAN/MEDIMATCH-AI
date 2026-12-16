@@ -1,4 +1,5 @@
 import { cn } from '../../lib/cn'
+import { StitchedText } from './embroidery'
 
 const HONORIFIC = /^(dr|prof|mr|mrs|ms)\.?\s+/i
 
@@ -13,19 +14,27 @@ function initials(name: string): string {
 
 interface AvatarProps {
   name: string
+  /** Embroiders the initials. For lists of one page at most, because each is sewn on its own */
+  stitched?: boolean
   className?: string
 }
 
-export function Avatar({ name, className }: AvatarProps) {
+// Each name keeps its own cloth
+const CLOTHS = ['bg-rose', 'bg-action', 'bg-thread']
+const clothFor = (name: string) =>
+  CLOTHS[Array.from(name).reduce((sum, letter) => sum + (letter.codePointAt(0) ?? 0), 0) % CLOTHS.length]
+
+export function Avatar({ name, stitched, className }: AvatarProps) {
   return (
     <span
       aria-hidden
       className={cn(
-        'inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-canvas body-5 text-muted',
+        'inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-tint body-4 text-primary',
+        stitched && cn(clothFor(name), 'text-primary-pressed'),
         className
       )}
     >
-      {initials(name)}
+      {stitched ? <StitchedText>{initials(name)}</StitchedText> : initials(name)}
     </span>
   )
 }

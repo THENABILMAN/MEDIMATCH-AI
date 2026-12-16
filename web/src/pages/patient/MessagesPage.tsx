@@ -26,7 +26,7 @@ export default function MessagesPage() {
         <ErrorState error={threads.error} onRetry={() => void threads.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState
-          illustration="search"
+          illustration="chat"
           title={t('desk.noChatsTitle')}
           description={t('desk.noChatsPatient')}
           action={
@@ -52,7 +52,7 @@ export default function MessagesPage() {
               title={t('desk.chamberOf', { name: selected.doctor_name })}
             />
           ) : (
-            <EmptyState illustration="search" title={t('desk.chatMissingTitle')} description={t('desk.chatMissingBody')} />
+            <EmptyState illustration="chat" title={t('desk.chatMissingTitle')} description={t('desk.chatMissingBody')} />
           )}
         </div>
       )}

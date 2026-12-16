@@ -77,7 +77,7 @@ export default function DoctorBillingPage() {
       <PageHeader title={t('billing.title')} description={t('billing.lead')} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <section aria-labelledby="plan-title" className="rounded-xl border border-border bg-surface p-4 md:p-6">
+        <section aria-labelledby="plan-title" className="rounded-2xl border border-border bg-surface p-4 md:p-6">
           <h2 id="plan-title" className="heading-6">
             {t('billing.chooseTitle')}
           </h2>
@@ -101,7 +101,7 @@ export default function DoctorBillingPage() {
           />
         </section>
 
-        <section aria-labelledby="owed-title" className="rounded-xl border border-border bg-surface p-4 md:p-6">
+        <section aria-labelledby="owed-title" className="rounded-2xl border border-border bg-surface p-4 md:p-6">
           <h2 id="owed-title" className="heading-6">
             {t('billing.owedTitle')}
           </h2>
@@ -111,7 +111,7 @@ export default function DoctorBillingPage() {
       </div>
 
       {owed > 0 && !payments.some((payment) => payment.status === 'pending') && (
-        <section aria-labelledby="pay-title" className="mt-6 rounded-xl border border-border bg-surface p-4 md:p-6">
+        <section aria-labelledby="pay-title" className="mt-6 rounded-2xl border border-border bg-surface p-4 md:p-6">
           <h2 id="pay-title" className="heading-6 mb-4">
             {t('payment.duesTitle', { amount: money(owed) })}
           </h2>
@@ -124,7 +124,7 @@ export default function DoctorBillingPage() {
           <h2 id="payments-title" className="heading-5 mb-3">
             {t('payment.historyTitle')}
           </h2>
-          <ul className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4">
+          <ul className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-4">
             {payments.map((payment) => (
               <li key={payment.id} className="flex flex-wrap items-baseline justify-between gap-2">
                 <PaymentLine payment={payment} />

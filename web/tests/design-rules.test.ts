@@ -32,9 +32,9 @@ describe('the visual system in docs/DESIGN.md', () => {
     expect(offenders(spacing)).toEqual([])
   })
 
-  it('has one approved typeface, no italics and no gradients on backgrounds', () => {
+  it('has one approved type family, no italics and no gradients on backgrounds', () => {
     expect(offenders(/\bitalic\b|bg-gradient|bg-linear/g)).toEqual([])
-    expect(offenders(/font-family: '(?!Manrope|Noto Sans Bengali)[^']+'/g, source)).toEqual([])
+    expect(offenders(/font-family: '(?!Anek Latin|Anek Bangla)[^']+'/g, source)).toEqual([])
   })
 
   it('takes icons from Phosphor', () => {

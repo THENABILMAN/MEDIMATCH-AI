@@ -42,6 +42,10 @@ const TEXT_PAIRS: [string, string][] = [
   ['warning', 'warning-tint'],
   ['success', 'surface'],
   ['success', 'success-tint'],
+  // Gold buttons always carry ink, because white on gold cannot be read
+  ['ink', 'action'],
+  ['ink', 'action-hover'],
+  ['ink', 'action-pressed'],
 ]
 
 describe('design tokens meet WCAG AA', () => {

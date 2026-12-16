@@ -27,7 +27,7 @@ export function patientsAhead(appointment: Appointment): number | null {
 export function AppointmentsSkeleton() {
   const { t } = useTranslation()
   return (
-    <div role="status" className="rounded-xl border border-border bg-surface">
+    <div role="status" className="rounded-2xl border border-border bg-surface">
       <span className="sr-only">{t('common.loading')}</span>
       {[0, 1, 2].map((row) => (
         <div key={row} className="flex gap-6 border-b border-border p-4 last:border-b-0 md:p-4">
@@ -40,5 +40,5 @@ export function AppointmentsSkeleton() {
 }
 
 export function AppointmentPanel({ children }: { children: ReactNode }) {
-  return <ul className="rounded-xl border border-border bg-surface">{children}</ul>
+  return <ul className="rounded-2xl border border-border bg-surface">{children}</ul>
 }

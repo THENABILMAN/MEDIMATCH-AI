@@ -94,7 +94,7 @@ export const USERS: Record<UserRole, UserProfile> = {
     id: 'a0000000-0000-0000-0000-000000000001',
     email: 'admin@medimatch.test',
     role: 'admin',
-    full_name: 'MediMatch Platform Admin',
+    full_name: 'Chikitsync Platform Admin',
   },
 }
 
@@ -104,7 +104,7 @@ export const EMERGENCY_REPLY =
   'Do not wait for an online doctor appointment. Emergency medical personnel should evaluate you without delay.'
 
 export const DISCLAIMER =
-  'Hello! I am your MediMatch Assistant.\n\nMedical Disclaimer: I am an AI assistant designed solely to help you find qualified medical specialists. I do not provide medical diagnosis, clinical treatment plans, or drug prescriptions. If you are experiencing a life-threatening medical emergency, please call 999 immediately.\n\nPlease describe your symptoms, how long you\'ve had them, and your preferred city or location.'
+  'Hello! I am your Chikitsync Assistant.\n\nMedical Disclaimer: I am an AI assistant designed solely to help you find qualified medical specialists. I do not provide medical diagnosis, clinical treatment plans, or drug prescriptions. If you are experiencing a life-threatening medical emergency, please call 999 immediately.\n\nPlease describe your symptoms, how long you\'ve had them, and your preferred city or location.'
 
 export function appointmentFor(doctorProfile: DoctorProfile, day: SerialDay, patient: UserProfile, serial = day.next_serial): Appointment {
   const turn = new Date(new Date(day.session_start).getTime() + (serial - 1) * day.minutes_per_patient * 60000)

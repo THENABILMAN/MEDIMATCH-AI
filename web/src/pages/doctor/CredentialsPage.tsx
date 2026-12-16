@@ -26,7 +26,7 @@ export default function CredentialsPage() {
           ) : credentials.isError ? (
             <ErrorState error={credentials.error} onRetry={() => void credentials.refetch()} />
           ) : credentials.data.length === 0 ? (
-            <EmptyState illustration="document" title={t('credentials.emptyTitle')} description={t('credentials.emptyBody')} />
+            <EmptyState illustration="record" title={t('credentials.emptyTitle')} description={t('credentials.emptyBody')} />
           ) : (
             <CredentialViewer credentials={credentials.data} />
           )}

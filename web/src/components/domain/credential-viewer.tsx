@@ -38,7 +38,7 @@ export function CredentialViewer({ credentials }: { credentials: DoctorCredentia
   }
 
   return (
-    <ul className="rounded-xl border border-border bg-surface">
+    <ul className="rounded-2xl border border-border bg-surface">
       {credentials.map((credential) => (
         <li
           key={credential.id}

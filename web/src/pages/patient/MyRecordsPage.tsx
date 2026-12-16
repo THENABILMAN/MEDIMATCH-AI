@@ -2,10 +2,11 @@ import { CaretRight } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useMyRecords } from '../../api/hooks'
-import { PageHeader } from '../../components/layout/page-header'
+import { Avatar } from '../../components/ui/avatar'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { EmptyState } from '../../components/ui/empty-state'
+import { Masthead } from '../../components/ui/masthead'
 import { ErrorState } from '../../components/ui/query-state'
 import { Skeleton } from '../../components/ui/skeleton'
 import { formatDate } from '../../lib/format'
@@ -24,7 +25,7 @@ export default function MyRecordsPage() {
   } else if (records.data.length === 0) {
     body = (
       <EmptyState
-        illustration="document"
+        illustration="record"
         title={t('records.emptyTitle')}
         description={t('records.emptyBody')}
         action={
@@ -36,13 +37,14 @@ export default function MyRecordsPage() {
     )
   } else {
     body = (
-      <ul className="rounded-xl border border-border bg-surface">
+      <ul className="rounded-2xl border border-border bg-surface">
         {records.data.map((record) => (
           <li key={record.id} className="border-b border-border last:border-b-0">
             <Link
               to={`/records/${record.id}`}
-              className="flex items-center gap-3 p-4 transition-colors hover:bg-canvas"
+              className="flex items-center gap-4 p-4 transition-colors hover:bg-canvas md:p-6"
             >
+              <Avatar name={record.doctor.full_name} stitched className="size-12" />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2">
                   <span className={record.read_at ? 'body-2' : 'body-1'}>{record.doctor.full_name}</span>
@@ -68,7 +70,7 @@ export default function MyRecordsPage() {
 
   return (
     <div className="page-gutter py-6 md:py-8">
-      <PageHeader title={t('records.title')} description={t('records.description')} />
+      <Masthead title={t('records.title')} description={t('records.description')} art={{ kind: 'record' }} />
       {body}
     </div>
   )

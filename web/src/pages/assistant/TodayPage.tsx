@@ -12,6 +12,7 @@ import {
 import { AppointmentPanel, AppointmentsSkeleton } from '../../components/domain/appointment-list'
 import { DoctorPicker, useChamberDoctor } from '../../components/domain/chamber-picker'
 import { CHAMBER_TONE } from '../../components/domain/chamber-status'
+import { ServingStage } from '../../components/domain/serving-stage'
 import { PageHeader } from '../../components/layout/page-header'
 import { Badge } from '../../components/ui/badge'
 import { Banner } from '../../components/ui/banner'
@@ -71,7 +72,7 @@ function StatusPanel({ board, doctorId }: { board: DayBoard; doctorId: string })
   }
 
   return (
-    <section aria-labelledby="chamber-status" className="mb-6 rounded-xl border border-border bg-surface p-4">
+    <section aria-labelledby="chamber-status" className="mb-6 rounded-2xl border border-border bg-surface p-4">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h2 id="chamber-status" className="heading-6">
           {t('desk.statusTitle')}
@@ -258,6 +259,9 @@ export default function TodayPage() {
   const otherDays = (days.data ?? []).filter((item) => item.visit_date !== day && item.serials_left > 0)
   const entries = board.data?.entries ?? []
   const waiting = entries.filter((entry) => WAITING.includes(entry.status))
+  const booked = entries.filter((entry) => entry.status === 'booked')
+  const serving = booked.find((entry) => entry.serial_no !== null && entry.serial_no === board.data?.now_serving)
+  const next = booked.find((entry) => entry !== serving)
 
   async function confirmMove() {
     if (!moving || !target) return
@@ -336,6 +340,14 @@ export default function TodayPage() {
         <Banner tone="warning">{t('desk.closedDay')}</Banner>
       ) : (
         <>
+          {serving?.serial_no && (
+            <ServingStage
+              serial={serving.serial_no}
+              patient={serving.patient_name}
+              next={next?.serial_no ? { serial: next.serial_no, patient: next.patient_name } : undefined}
+              after={booked.length - 1}
+            />
+          )}
           <StatusPanel key={`${doctorId}-${day}-${board.data.status}-${board.data.back_at}-${board.data.delay_minutes}`} board={board.data} doctorId={doctorId} />
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="heading-6">{t('desk.queueTitle')}</h2>
@@ -356,7 +368,7 @@ export default function TodayPage() {
                     doctorId={doctorId}
                     first={index === 0}
                     last={index === waiting.length - 1}
-                    serving={entry.status === 'booked' && entry.serial_no === board.data.now_serving}
+                    serving={entry === serving}
                     onReschedule={(next) => {
                       setMoving(next)
                       setTarget(otherDays[0]?.visit_date ?? '')

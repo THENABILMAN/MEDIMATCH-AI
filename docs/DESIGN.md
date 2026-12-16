@@ -1,4 +1,4 @@
-# MediMatch AI: Design System
+# Chikitsync: Design System
 
 The source of truth for the web UI. Tokens live in `web/src/styles/tokens.css` and map into the Tailwind theme. Components never use raw colours or magic numbers. If this file and the code disagree, fix one of them in the same change.
 
@@ -19,25 +19,31 @@ Two references inform the structure. We borrow no colour, logo, typeface or bran
 
 | Token | Value | Use |
 |---|---|---|
-| `--ink` | `#000000` | Primary text |
-| `--muted` | `#494949` | Secondary text |
+| `--ink` | `#14173F` | Primary text, and the text on gold |
+| `--muted` | `#50557F` | Secondary text |
 | `--surface` | `#FFFFFF` | Panels and inputs |
-| `--canvas` | `#EAEAEA` | Page background |
-| `--border` | `#D8D8D8` | Dividers and panel edges (decorative) |
-| `--border-control` | `#595959` | Boundaries of inputs and controls |
-| `--primary` | `#161616` | Actions, links, focus |
-| `--primary-hover` | `#333333` | Hover |
-| `--primary-pressed` | `#000000` | Active state |
-| `--primary-tint` | `#F4F4F4` | Selected rows and days, and the how it works, closing and sign-in fields |
-| `--ai` | `#805090` | AI-generated content only |
-| `--ai-tint` | `#F3ECF6` | Background of AI content only |
-| `--danger` | `#B3261E` | Emergencies and destructive actions only |
-| `--danger-pressed` | `#8C1D18` | Active destructive button |
-| `--danger-tint` | `#FCEBEA` | Destructive confirmation backgrounds |
-| `--warning` | `#8A5300` | Warning text and icons |
-| `--warning-tint` | `#FDF3E3` | Warning backgrounds |
-| `--success` | `#1E7A3C` | Success text and icons |
-| `--success-tint` | `#E8F5EC` | Success backgrounds |
+| `--canvas` | `#F1F2FB` | Page background |
+| `--border` | `#D6D9F0` | Dividers and panel edges (decorative) |
+| `--border-control` | `#6A70A6` | Boundaries of inputs and controls |
+| `--primary` | `#232C9C` | Indigo: links, focus, whatever is selected, and stitched panels |
+| `--primary-hover` | `#323CBD` | Hover |
+| `--primary-pressed` | `#181E70` | Active state |
+| `--primary-tint` | `#E7E9FC` | Selected rows and days, avatars, and quiet fields |
+| `--action` | `#FFB21A` | Gold: the main action on a screen, and nothing else. Text on it is always ink |
+| `--action-hover` | `#FFC14A` | Hover |
+| `--action-pressed` | `#F5A100` | Active state |
+| `--action-edge` | `#C47F00` | The lower edge of a gold button |
+| `--rose` | `#FF6A9A` | The cross in the mark and stitched decoration. Never text |
+| `--thread` | `#9AA3FF` | Stitching. Never text |
+| `--ai` | `#7A2E8E` | AI-generated content only |
+| `--ai-tint` | `#F7ECF9` | Background of AI content only |
+| `--danger` | `#C92A2A` | Emergencies and destructive actions only |
+| `--danger-pressed` | `#9C1C1C` | Active destructive button |
+| `--danger-tint` | `#FDECEC` | Destructive confirmation backgrounds |
+| `--warning` | `#855000` | Warning text and icons |
+| `--warning-tint` | `#FFF3DC` | Warning backgrounds |
+| `--success` | `#0A7549` | Success text and icons |
+| `--success-tint` | `#E2F5EC` | Success backgrounds |
 
 ### Contrast matrix
 
@@ -45,38 +51,39 @@ Measured, not estimated. AA requires 4.5:1 for text and 3:1 for control boundari
 
 | Foreground | Background | Ratio |
 |---|---|---|
-| ink | surface / canvas | 21.00 / 17.46 |
-| ink | primary-tint / ai-tint | 19.09 / 18.14 |
-| muted | surface / canvas | 9.00 / 7.48 |
-| muted | primary-tint / ai-tint | 8.19 / 7.78 |
-| white | primary / primary-hover / primary-pressed | 18.10 / 12.63 / 21.00 |
-| primary | surface / canvas | 18.10 / 15.04 |
-| primary-hover | primary-tint | 11.49 |
-| ai | surface / ai-tint | 6.06 / 5.23 |
-| white | danger / danger-pressed | 6.54 / 9.11 |
-| danger | surface / danger-tint | 6.54 / 5.67 |
-| warning | surface / warning-tint | 6.33 / 5.76 |
-| success | surface / success-tint | 5.38 / 4.79 |
-| border-control | surface / canvas | 7.00 / 5.82 |
+| ink | surface / canvas | 17.16 / 15.39 |
+| ink | primary-tint / ai-tint | 14.26 / 14.97 |
+| ink | action / action-hover / action-pressed | 9.51 / 10.60 / 8.15 |
+| muted | surface / canvas | 7.13 / 6.39 |
+| muted | primary-tint / ai-tint | 5.92 / 6.22 |
+| white | primary / primary-hover / primary-pressed | 10.98 / 8.34 / 14.40 |
+| primary | surface / canvas | 10.98 / 9.85 |
+| primary-hover | primary-tint | 6.94 |
+| ai | surface / ai-tint | 8.05 / 7.02 |
+| white | danger / danger-pressed | 5.46 / 8.09 |
+| danger | surface / danger-tint | 5.46 / 4.78 |
+| warning | surface / warning-tint | 6.68 / 6.08 |
+| success | surface / success-tint | 5.75 / 5.07 |
+| border-control | surface / canvas | 4.69 / 4.20 |
 
-`--border` is 1.43:1 and must never be the only boundary of a control.
+`--border` is 1.40:1 and must never be the only boundary of a control. White on gold is 1.80:1, so it is never used.
 
-The look is black and white on grey. Violet appears only on AI content and red only on emergencies and destructive actions. The values were sampled from the MyDNA concept by Levi Wilson, and MediMatch is inspired by it, not affiliated with it. See `design-system/source/report.md`.
+The look is nakshi kantha, the quilting of Bengal: indigo cloth, white and gold thread. Gold marks the one thing to do next. Violet appears only on AI content and red only on emergencies and destructive actions.
 
 No dark theme in this round.
 
 ## 3. Typography
 
-One typeface, Manrope, self-hosted as variable woff2 and preloaded. Noto Sans Bengali is its Bangla fallback and downloads only when Bangla appears through `unicode-range`. No italics, and nothing above weight 600.
+One type family, Anek, drawn for Indian and Bangladeshi scripts together. Anek Latin is self-hosted as variable woff2 and preloaded. Anek Bangla downloads only when Bangla appears through `unicode-range`. Headings are weight 700 and slightly wide (`font-stretch: 108%`). No italics, and nothing above 700 outside the logo.
 
 Every piece of text uses a named style, defined once with `@utility` in `web/src/index.css`. Never set a loose size or weight. Sizes are Tailwind scale steps.
 
 | Group | Styles | Use |
 |---|---|---|
-| Heading | `heading-1` 60/60, `heading-2` 48/48, `heading-3` 36/40, `heading-4` 30/36, `heading-5` 24/32, `heading-6` 20/28, all semibold | Page and section headings. `heading-1` is the hero |
-| Title | `title-1` 20/28, `title-2` 18/28, `title-3` 16/24, `title-4` 14/20, `title-5` 12/16, all medium | Card titles, labels that lead a block |
+| Heading | `heading-1` 60/60, `heading-2` 48/48, `heading-3` 36/40, `heading-4` 30/36, `heading-5` 24/32, `heading-6` 20/28, all bold | Page and section headings. `heading-1` is the hero |
+| Title | `title-1` 20/28, `title-2` 18/28, `title-3` 16/24, `title-4` 14/20, `title-5` 12/16, semibold for 1 and 2, medium for the rest | Card titles, labels that lead a block |
 | Body | `body-1` to `body-3` 16/24 semibold, medium, regular; `body-4` to `body-6` 14/20 semibold, medium, regular; `body-7` 18/28 regular; `body-8` 20/28 regular | Running text. 7 and 8 are lead text |
-| Button | `button-lg` 18/28, `button-md` 16/24, `button-sm` 14/20, `button-xsm` 12/16, all semibold | Text inside buttons only |
+| Button | `button-lg` 18/28, `button-md` 16/24, `button-sm` 14/20, `button-xsm` 12/16, all bold | Text inside buttons only |
 | Caption | `caption-1` 14/20 medium, `caption-2` 14/20 regular, `caption-3` to `caption-5` 12/16 semibold, medium, regular | Metadata and fine print |
 
 - Fees, times and counts use `font-variant-numeric: tabular-nums`.
@@ -91,16 +98,16 @@ Every piece of text uses a named style, defined once with `@utility` in `web/src
 - **Grid:** 1200px maximum in the app and 1440px on the home page, with 16px side margins on mobile.
 - **Breakpoints:** 360 is the minimum supported width, then `md` 768 and `lg` 1024. Chat stays one column at 720px maximum.
 - **Density:** patient screens use 16px text. Admin screens use 14px text.
-- **Controls:** buttons have 8px vertical and 12px horizontal padding. They are at least 40px high on desktop and 44px at mobile widths.
-- **Radius:** Tailwind values only. `rounded-full` for buttons and navigation links, `rounded-lg` 8px for fields, `rounded-xl` 12px for panels, `rounded-2xl` 16px for the floating bar, the home message box and the hero, which is a white card on the grey page. When a shape sits inside another with a gap under 32px, inner radius = outer radius minus the gap, applied only if the result is above 2.
+- **Controls:** buttons have 8px vertical padding and 12, 16 or 24px horizontal padding by size. They are at least 40px high on desktop and 44px at mobile widths.
+- **Radius:** Tailwind values only. `rounded-lg` 8px for fields, `rounded-xl` 12px for buttons, navigation links and panels, `rounded-2xl` 16px for the floating bar, the home message box and the hero, which is a white card on the grey page. When a shape sits inside another with a gap under 32px, inner radius = outer radius minus the gap, applied only if the result is above 2.
 - **Borders:** all the way around a card or not at all. Hairlines between rows of a list are dividers, not card borders.
 - **Backgrounds:** flat, never a gradient. No dark theme yet; if one is added, use only `#000000`, `#181818`, `#1F1F1F`, `#272727`, `#313131` and `#131209`.
-- **Elevation:** borders first. `--shadow-overlay` is the only shadow, for popovers, dialogs and sheets.
+- **Elevation:** borders first. `--shadow-overlay` is for popovers, dialogs and sheets. `--shadow-action` is the edge under a gold button, which presses down when clicked.
 - **Focus:** a 2px `--primary` ring with 2px offset, identical everywhere.
 
 ## 5. Motion and Imagery
 
-- Every transition uses `cubic-bezier(0.22, 1, 0.36, 1)`, 300ms for colour and opacity on hover, 500ms for position. Never shorter than 200ms.
+- Every transition uses `cubic-bezier(0.22, 1, 0.36, 1)`, 200ms for colour and opacity on hover, 500ms for position. Never shorter than 200ms.
 - Animate position only through `transform`. Under reduced motion, movement becomes a plain opacity change.
 - **Navigation:** a compact translucent bar floats off the top edge, centred and sized to its content. The menu icon turns into a cross. On mobile the menu is a full height panel whose links arrive 60ms apart, capped at 400ms.
 - **Scroll reveals:** home sections rise 32px and fade over 700ms, once, through `IntersectionObserver`.
@@ -111,11 +118,21 @@ Every piece of text uses a named style, defined once with `@utility` in `web/src
 
 ### Exceptions
 
-- Noto Sans Bengali sits beside Manrope because Manrope has no Bangla.
 - Bangla headings use a line height of 1.25, because conjuncts clip at 1.
 - Buttons are 44px high at mobile widths, for touch targets.
-- Buttons are always pills, so the nested radius formula does not apply to them, on the owner's choice.
 - There are no testimonials or customer logos, because none exist. The live doctor register is the proof.
+
+### Stitching
+
+`web/src/components/ui/stitch.tsx` draws it as plain SVG. `StitchEdge` is a running stitch inside the edge of a panel. It marks paper: a record, a receipt or an empty state. Use them on showpiece and empty screens, never behind running text or on dense doctor and admin tables. The logo is drawn as shapes in `logo.tsx`, so it never waits for a font.
+
+`web/src/components/ui/embroidery.tsx` sews the showpieces. `Cloth` is an indigo panel that measures its children: mark one with `motif({ kind })` and that picture is sewn there, with the quilting running around it. The kinds are `face`, `lotus`, `numeral`, `queue`, `steps`, and the pictures `record`, `capsule`, `calendar`, `chat`, `search`, `parcel` and `person`. `quiet` keeps thread away from text, and `end` is where the gold thread from the face is tied off. `StitchedText` sews one real line of text. Screen readers, search and selection still get the real text.
+
+The drawing code is in `web/src/stitch/` and runs in a worker, so the page never waits for it. A browser that can't do this shows plain indigo and normal text. Canvases carry `data-stitches`, and `data-ready` once finished, which the screenshot tests wait for.
+
+Embroidery carries meaning. On the live queue it is the patients ahead, on booking it is the serial number, beside the chat each petal is something Medi has understood, and on an order the gold thread reaches the last step done. A doctor's flower is half sewn while the team checks them and whole once they are verified. Never put it behind running text or on dense doctor and admin tables.
+
+`Masthead` in `web/src/components/ui/masthead.tsx` tops a main page with its title, its first action and its own picture, and `Patch` is the small square in an empty state. `ServingStage` shows the doctor and the assistant who is being seen now. Use one large piece of cloth a page. Admin has cloth in the menu only, so its tables stay plain.
 
 ### Imagery
 
@@ -151,6 +168,15 @@ This policy exists because irrelevant photographs were added to the product once
 | CredentialUploader | Checks type and size first, and reports real upload progress |
 | RecommendationList | A ranked list with the reason, soonest time and fee; never a carousel |
 | AuditLogTable | Sticky header, filters, dense |
+
+## Mobile app
+
+The Flutter app uses the same colours, fonts and stitching. `mobile/lib/theme.dart` holds the colours and text styles, `mobile/lib/stitch/` works out the threads, and `mobile/lib/widgets/cloth.dart` draws them.
+
+- One large piece of cloth a screen, and it shows something true: the queue, the serial, what Medi knows, or how far an order has come. Forms, lists and the pharmacy's screens stay plain.
+- The gold button is for the main action on the screen. In a queue, only the patient with the doctor gets a gold "Seen".
+- Cloth is sewn away from the screen, then kept as a picture, so scrolling stays smooth. The text on it is real text and appears at once.
+- Screens must still work with the phone's text at 1.5 times its size.
 
 ## 7. Voice and Tone
 

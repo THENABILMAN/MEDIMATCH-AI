@@ -42,7 +42,7 @@ test('sign in with the keyboard', async ({ page }) => {
 test('send a chat message with the keyboard', async ({ page }) => {
   await setup(page)
   await page.goto('/chat')
-  await expect(page.getByText('Hello! I am your MediMatch Assistant.', { exact: false })).toBeVisible()
+  await expect(page.getByText('Hello! I am your Chikitsync Assistant.', { exact: false })).toBeVisible()
   await tabTo(page, /Describe your symptoms/i)
   await page.keyboard.type('Headache and dizziness')
   await page.keyboard.press('Enter')
@@ -56,9 +56,11 @@ test('take a serial with the keyboard', async ({ page }) => {
   await expect(days.first()).toBeVisible()
 
   await tabTo(page, /serials? left$/i)
-  await page.keyboard.press('Space')
+  // Held briefly, as a person does. The choice follows the key only while it is down
+  await page.keyboard.press('ArrowRight', { delay: 80 })
+  await expect(days.nth(1)).toBeChecked()
   await expect(page).toHaveURL(/day=/)
-  await tabTo(page, /^Get serial$/i)
+  await tabTo(page, /^Get serial \d+$/i)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()
   await tabTo(page, /Confirm Booking/i, 6)

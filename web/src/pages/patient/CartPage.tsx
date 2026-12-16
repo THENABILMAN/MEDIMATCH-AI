@@ -13,6 +13,7 @@ import { Dialog } from '../../components/ui/dialog'
 import { EmptyState } from '../../components/ui/empty-state'
 import { ErrorState } from '../../components/ui/query-state'
 import { Skeleton } from '../../components/ui/skeleton'
+import { StitchEdge } from '../../components/ui/stitch'
 import { useToast } from '../../components/ui/toast'
 import { errorMessage } from '../../lib/errors'
 import { formatPrice } from '../../lib/format'
@@ -93,6 +94,7 @@ export default function CartPage() {
           <ErrorState error={cart.error} onRetry={() => void cart.refetch()} />
         ) : (
           <EmptyState
+            illustration="capsule"
             title={t('medicines.cart.emptyTitle')}
             description={t('medicines.cart.emptyBody')}
             action={
@@ -121,7 +123,7 @@ export default function CartPage() {
       <PageHeader title={t('medicines.cart.title')} description={t('medicines.cart.lead', { pharmacy: pharmacy.name })} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-6">
-          <ul className="rounded-xl border border-border bg-surface">
+          <ul className="rounded-2xl border border-border bg-surface">
             {items.map(({ medicine, quantity, line_total_bdt }) => {
               const name = medicineTitle(medicine)
               return (
@@ -160,7 +162,7 @@ export default function CartPage() {
               )
             })}
           </ul>
-          <section className="rounded-xl border border-border bg-surface p-4">
+          <section className="rounded-2xl border border-border bg-surface p-4">
             <h2 className="mb-3 heading-6">{t('medicines.cart.addMore')}</h2>
             <MedicineSearch
               adding={busy}
@@ -174,7 +176,8 @@ export default function CartPage() {
           </section>
         </div>
 
-        <aside className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 md:p-6 lg:sticky lg:top-20 lg:self-start">
+        <aside className="relative flex flex-col gap-4 rounded-2xl bg-surface p-6 md:p-8 lg:sticky lg:top-24 lg:self-start">
+          <StitchEdge radius={12} />
           <h2 className="heading-6">{t('medicines.checkout.summary')}</h2>
           <Totals subtotal={totals.subtotal_bdt} delivery={totals.delivery_fee_bdt} total={totals.total_bdt} />
           {problem && <Banner tone="warning">{problem}</Banner>}

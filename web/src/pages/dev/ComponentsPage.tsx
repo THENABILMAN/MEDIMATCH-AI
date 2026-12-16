@@ -1,3 +1,4 @@
+import { Cloth } from '../../components/ui/embroidery'
 import { Plus, Trash } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { AIDisclaimer } from '../../components/domain/ai-disclaimer'
@@ -66,6 +67,7 @@ export default function ComponentsPage() {
       <Specimen title="Button">
         <div className="flex flex-wrap gap-2">
           <Button>Primary</Button>
+          <Button variant="selected">Selected</Button>
           <Button variant="secondary">Secondary</Button>
           <Button variant="ghost">Ghost</Button>
           <Button variant="danger">Danger</Button>
@@ -145,6 +147,9 @@ export default function ComponentsPage() {
         <AIDisclaimer />
         <Skeleton className="h-10 w-64" />
         <EmptyState className="w-full" title="No appointments yet" description="Describe your symptoms to find a doctor." />
+        <Cloth className="w-full rounded-xl p-16">
+          <p className="heading-4">Stitched panel</p>
+        </Cloth>
       </Specimen>
 
       <Specimen title="Overlays">

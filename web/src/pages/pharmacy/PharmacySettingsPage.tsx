@@ -74,7 +74,7 @@ function SettingsForm({ pharmacy }: { pharmacy: Pharmacy }) {
     <form
       noValidate
       onSubmit={(event) => void handleSubmit(submit)(event)}
-      className="flex max-w-2xl flex-col gap-4 rounded-xl border border-border bg-surface p-4 md:p-6"
+      className="flex max-w-2xl flex-col gap-4 rounded-2xl border border-border bg-surface p-4 md:p-6"
     >
       <Controller
         control={control}

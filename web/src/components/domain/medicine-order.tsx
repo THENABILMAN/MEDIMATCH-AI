@@ -1,10 +1,10 @@
-import { CaretRight, Check } from '@phosphor-icons/react'
+import { CaretRight } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { cn } from '../../lib/cn'
 import { formatCurrency, formatDateTime, formatPrice } from '../../lib/format'
 import type { MedicineOrder } from '../../types'
 import { Badge } from '../ui/badge'
+import { Cloth, motif } from '../ui/embroidery'
 import { medicineDetail, medicineTitle, ORDER_STEPS, orderTone, stepTime } from './medicine-facts'
 
 /** One order in a list, for the patient and the pharmacy. */
@@ -35,51 +35,47 @@ export function OrderRow({ order, to, showName }: { order: MedicineOrder; to: st
   )
 }
 
-/** The order's steps, ticked as the pharmacy moves it on. */
+/** Where the order is: the gold thread has been pulled through as far as the last step done. */
 export function OrderProgress({ order }: { order: MedicineOrder }) {
   const { t, i18n } = useTranslation()
   const stopped = order.status === 'rejected' || order.status === 'cancelled'
   const steps = stopped ? ORDER_STEPS.filter((step) => stepTime(order, step)) : ORDER_STEPS
   const current = stopped ? -1 : ORDER_STEPS.indexOf(order.status as (typeof ORDER_STEPS)[number])
+  const done = steps.filter((step) => stepTime(order, step)).length
 
   return (
-    <ol className="flex flex-col">
-      {steps.map((step, index) => {
-        const time = stepTime(order, step)
-        return (
-          <li
-            key={step}
-            aria-current={index === current ? 'step' : undefined}
-            className="relative flex gap-3 pb-4 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-6 [&:not(:last-child)]:before:bottom-0 [&:not(:last-child)]:before:left-3 [&:not(:last-child)]:before:w-px [&:not(:last-child)]:before:bg-border"
-          >
-            <span
-              aria-hidden
-              className={cn(
-                'flex size-6 shrink-0 items-center justify-center rounded-full border',
-                time ? 'border-primary bg-primary text-white' : 'border-control bg-surface'
-              )}
-            >
-              {time && <Check className="size-4" />}
-            </span>
-            <span>
-              <span className={cn('block', index === current ? 'body-1' : 'body-3', !time && 'text-muted')}>
-                {t(`medicines.order.step.${step}`)}
-              </span>
-              {time && <span className="block body-6 text-muted">{formatDateTime(time, i18n.language)}</span>}
-            </span>
-          </li>
-        )
-      })}
+    <Cloth className="rounded-2xl p-6 md:p-8">
+      <h2 className="mb-4 w-fit heading-5" {...motif({ kind: 'quiet' })}>
+        {t('medicines.order.progress')}
+      </h2>
+      <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-4">
+        {steps.length > 0 && <div {...motif({ kind: 'steps', done, total: steps.length })} />}
+        <ol className="col-start-2 grid w-fit auto-rows-fr" {...motif({ kind: 'quiet' })}>
+          {steps.map((step, index) => {
+            const time = stepTime(order, step)
+            return (
+              <li
+                key={step}
+                aria-current={index === current ? 'step' : undefined}
+                className="flex min-h-20 flex-col justify-center"
+              >
+                <span className={index === current ? 'heading-5' : 'body-7'}>{t(`medicines.order.step.${step}`)}</span>
+                {time && <span className="body-6 tabular">{formatDateTime(time, i18n.language)}</span>}
+              </li>
+            )
+          })}
+        </ol>
+      </div>
       {stopped && (
-        <li className="mt-4 rounded-xl bg-canvas p-3">
+        <div className="mt-4 rounded-xl bg-surface p-4 text-ink">
           <p className="body-1">{t(`medicines.order.status.${order.status}`)}</p>
           {order.closed_at && <p className="body-6 text-muted">{formatDateTime(order.closed_at, i18n.language)}</p>}
           {order.closed_reason && (
             <p className="mt-1 body-3">{t('medicines.order.reason', { reason: order.closed_reason })}</p>
           )}
-        </li>
+        </div>
       )}
-    </ol>
+    </Cloth>
   )
 }
 

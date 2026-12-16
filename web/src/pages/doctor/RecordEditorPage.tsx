@@ -153,7 +153,7 @@ function RecordForm({
     >
       {record?.replaces_id && <Banner tone="info">{t('records.correctingLead')}</Banner>}
 
-      <section className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 md:p-6">
+      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-4 md:p-6">
         <Field label={t('records.visitField')}>
           {(control) => (
             <Select
@@ -186,7 +186,7 @@ function RecordForm({
         </Field>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 md:p-6">
+      <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 md:p-6">
         <div>
           <h2 className="heading-6">{t('records.medicines')}</h2>
           <p className="body-6 text-muted">{t('records.medicinesHint')}</p>
@@ -268,7 +268,7 @@ function RecordForm({
         </div>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 md:p-6">
+      <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 md:p-6">
         <div>
           <h2 className="heading-6">{t('records.tests')}</h2>
           <p className="body-6 text-muted">{t('records.testsHint')}</p>
@@ -320,7 +320,7 @@ function RecordForm({
         </div>
       </section>
 
-      <section className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 md:p-6">
+      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-4 md:p-6">
         <Field label={t('records.advice')} hint={t('records.adviceHint')} optional={t('common.optional')}>
           {(control) => (
             <Textarea

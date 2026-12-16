@@ -25,9 +25,9 @@ export function DoctorCardCompact({
   return (
     <Link
       to={`/doctors/${doctor.id}${searchSuffix}`}
-      className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 p-4 transition-colors hover:bg-primary-tint md:grid-cols-[auto_1fr_auto] md:p-4"
+      className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 p-4 transition-colors hover:bg-primary-tint md:grid-cols-[auto_1fr_auto] md:p-6"
     >
-      <Avatar name={doctor.full_name ?? ''} />
+      <Avatar name={doctor.full_name ?? ''} stitched className="size-14 rounded-2xl heading-5 md:size-16" />
       <div className="min-w-0">
         <h2 className="heading-5">{doctor.full_name}</h2>
         <p className="text-muted">{specialtyNames(doctor)}</p>
@@ -76,10 +76,10 @@ export function DoctorCardDetailed({ doctor, className }: { doctor: DoctorProfil
 
   return (
     <article className={cn('min-w-0', className)}>
-      <div className="flex items-start gap-4">
-        <Avatar name={doctor.full_name ?? ''} className="size-14 body-7" />
+      <div className="flex items-center gap-4 md:gap-6">
+        <Avatar name={doctor.full_name ?? ''} stitched className="size-20 rounded-2xl heading-4 md:size-28 md:heading-2" />
         <div className="min-w-0">
-          <h1 className="heading-4 md:heading-3">{doctor.full_name}</h1>
+          <h1 className="heading-4 md:heading-2">{doctor.full_name}</h1>
           <p className="body-7 text-muted">{specialtyNames(doctor)}</p>
           <div className="mt-2">
             <ListingBadge source={doctor.listing_source} />

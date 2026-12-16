@@ -5,8 +5,13 @@ import { StatusTimeline } from '../../components/domain/status-timeline'
 import { PageHeader } from '../../components/layout/page-header'
 import { Button } from '../../components/ui/button'
 import { EmptyState } from '../../components/ui/empty-state'
+import { Masthead } from '../../components/ui/masthead'
 import { ErrorState } from '../../components/ui/query-state'
 import { Skeleton } from '../../components/ui/skeleton'
+import type { VerificationStatus } from '../../types'
+
+// Half the flower while the team checks, and all of it once they have
+const PETALS_SEWN: Record<VerificationStatus, number> = { pending: 4, approved: 8, rejected: 0, suspended: 0 }
 
 export default function VerificationPage() {
   const { t } = useTranslation()
@@ -15,19 +20,20 @@ export default function VerificationPage() {
 
   return (
     <div className="page-gutter py-6 md:py-8">
-      <PageHeader
-        title={t('verification.title')}
-      />
+      <PageHeader title={t('verification.title')} />
       {profile.isPending || history.isPending ? (
         <Skeleton className="h-40 max-w-2xl" />
       ) : profile.isError ? (
         <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />
       ) : (
-        <div className="grid gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-5">
-            <h2 className="heading-3">{t(`verification.status.${profile.data.verification_status}`)}</h2>
-            <p className="prose-width mt-3 body-7">{t(`verification.next.${profile.data.verification_status}`)}</p>
-            <div className="mt-4 flex flex-wrap gap-2">
+        <>
+          <Masthead
+            as="h2"
+            title={t(`verification.status.${profile.data.verification_status}`)}
+            description={t(`verification.next.${profile.data.verification_status}`)}
+            art={{ kind: 'lotus', done: PETALS_SEWN[profile.data.verification_status] }}
+          >
+            <div className="flex flex-wrap gap-2">
               {profile.data.verification_status === 'approved' ? (
                 <Button asChild>
                   <Link to="/doctor/availability">{t('verification.setAvailability')}</Link>
@@ -48,8 +54,8 @@ export default function VerificationPage() {
                 </>
               )}
             </div>
-          </div>
-          <div className="min-w-0 lg:col-span-7">
+          </Masthead>
+          <section>
             <h2 className="mb-3 heading-5">{t('verification.history')}</h2>
             {history.isError ? (
               <ErrorState error={history.error} onRetry={() => void history.refetch()} />
@@ -58,8 +64,8 @@ export default function VerificationPage() {
             ) : (
               <EmptyState title={t('verification.emptyTitle')} description={t('verification.emptyBody')} />
             )}
-          </div>
-        </div>
+          </section>
+        </>
       )}
     </div>
   )

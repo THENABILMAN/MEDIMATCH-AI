@@ -43,7 +43,7 @@ function ReadLineCard({ line, choice, onChange }: { line: ReadLine; choice: Choi
   const taking = choice.medicineId && choice.medicineId !== LEAVE_OUT
 
   return (
-    <li className="rounded-xl border border-border bg-surface p-4">
+    <li className="rounded-2xl border border-border bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 id={id} className="heading-6">
@@ -155,12 +155,12 @@ function CheckLines({ lines, prescriptionId, recordId }: CheckProps) {
           ))}
         </ul>
       )}
-      <section className="rounded-xl border border-border bg-surface p-4">
+      <section className="rounded-2xl border border-border bg-surface p-4">
         <h2 className="heading-6">{t('medicines.check.missing')}</h2>
         <p className="mb-3 body-6 text-muted">{t('medicines.check.missingBody')}</p>
         <MedicineSearch onAdd={(medicine) => void addFound(medicine)} adding={add.isPending} />
       </section>
-      <div className="sticky bottom-0 flex flex-col gap-2 rounded-xl border border-border bg-surface p-4">
+      <div className="sticky bottom-0 flex flex-col gap-2 rounded-2xl border border-border bg-surface p-4">
         {undecided > 0 && (
           <p role="status" className="body-6">
             {t('medicines.check.undecided', { count: undecided })}

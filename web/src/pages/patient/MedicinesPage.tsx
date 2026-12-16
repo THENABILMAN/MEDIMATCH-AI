@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/layout/page-header'
 import { Banner } from '../../components/ui/banner'
 import { Button } from '../../components/ui/button'
 import { EmptyState } from '../../components/ui/empty-state'
+import { Masthead } from '../../components/ui/masthead'
 import { ErrorState } from '../../components/ui/query-state'
 import { errorMessage } from '../../lib/errors'
 import { shrinkPhoto } from '../../lib/photo'
@@ -60,10 +61,8 @@ export default function MedicinesPage() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <section className="flex flex-col items-start gap-3 rounded-xl border border-border bg-surface p-4 md:p-6">
-          <h2 className="heading-5">{t('medicines.uploadTitle')}</h2>
-          <p className="prose-width body-3 text-muted">{t('medicines.uploadBody')}</p>
+      <Masthead as="h2" title={t('medicines.uploadTitle')} description={t('medicines.uploadBody')} art={{ kind: 'capsule' }}>
+        <div className="flex flex-col items-start gap-3">
           <input
             ref={inputRef}
             type="file"
@@ -77,7 +76,7 @@ export default function MedicinesPage() {
             <Camera aria-hidden className="size-5" />
             {t('medicines.upload')}
           </Button>
-          <p role="status" className="body-6 text-muted">
+          <p role="status" className="body-6">
             {upload.isPending ? t('medicines.reading') : t('medicines.uploadHint')}
           </p>
           {problem && (
@@ -85,14 +84,14 @@ export default function MedicinesPage() {
               {problem}
             </Banner>
           )}
-        </section>
-        <aside className="flex flex-col items-start gap-3 rounded-xl border border-border bg-surface p-4 md:p-6">
-          <p className="body-3">{t('medicines.fromDoctor')}</p>
-          <Button asChild variant="secondary">
-            <Link to="/records">{t('medicines.openRecords')}</Link>
-          </Button>
-        </aside>
-      </div>
+        </div>
+      </Masthead>
+      <aside className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface p-4 md:flex-row md:items-center md:justify-between md:px-6">
+        <p className="body-3">{t('medicines.fromDoctor')}</p>
+        <Button asChild variant="secondary" className="shrink-0">
+          <Link to="/records">{t('medicines.openRecords')}</Link>
+        </Button>
+      </aside>
 
       <h2 className="mt-8 mb-3 heading-5">{t('medicines.ordersTitle')}</h2>
       {orders.isPending ? (
@@ -100,9 +99,9 @@ export default function MedicinesPage() {
       ) : orders.isError ? (
         <ErrorState error={orders.error} onRetry={() => void orders.refetch()} />
       ) : orders.data.length === 0 ? (
-        <EmptyState illustration="document" title={t('medicines.ordersEmptyTitle')} description={t('medicines.ordersEmptyBody')} />
+        <EmptyState illustration="parcel" title={t('medicines.ordersEmptyTitle')} description={t('medicines.ordersEmptyBody')} />
       ) : (
-        <ul className="rounded-xl border border-border bg-surface">
+        <ul className="rounded-2xl border border-border bg-surface">
           {orders.data.map((order) => (
             <OrderRow key={order.id} order={order} to={`/medicines/orders/${order.id}`} />
           ))}

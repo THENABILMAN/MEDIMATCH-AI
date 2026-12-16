@@ -1,6 +1,6 @@
-# MediMatch AI
+# Chikitsync
 
-MediMatch AI helps patients in Bangladesh find the right doctor and take a serial at their chamber. A patient tells Medi, the AI assistant, what is wrong in English, Bangla or Banglish. Medi asks one question at a time, says what is most likely wrong for a doctor to confirm, and shows doctors of the right specialty in the patient's city. The patient takes a serial number, pays a small deposit by bKash or Nagad, and can follow the chamber's queue live.
+Chikitsync helps patients in Bangladesh find the right doctor and take a serial at their chamber. A patient tells Medi, the AI assistant, what is wrong in English, Bangla or Banglish. Medi asks one question at a time, says what is most likely wrong for a doctor to confirm, and shows doctors of the right specialty in the patient's city. The patient takes a serial number, pays a small deposit by bKash or Nagad, and can follow the chamber's queue live.
 
 Medi never prescribes and never states a diagnosis as certain. Danger signs get a fixed alert to call 999 before any AI runs.
 
@@ -170,7 +170,7 @@ cd mobile && flutter test                  # Fake server, no backend needed
 2. Service-role keys and the MongoDB link stay on the backend, never in the web or mobile app.
 3. Medi says what is most likely wrong for a doctor to confirm, never as certain, and never prescribes.
 4. Emergency detection is rule-based and runs before the model.
-5. Only approved doctors are shown as verified or can be booked. Directory listings MediMatch has not checked are labelled "Not yet verified" and cannot be booked online.
+5. Only approved doctors are shown as verified or can be booked. Directory listings Chikitsync has not checked are labelled "Not yet verified" and cannot be booked online.
 6. Every table with user data has Row-Level Security. Clients only read; the API is the only writer.
 7. No names, phone numbers or emails are sent to a model.
 

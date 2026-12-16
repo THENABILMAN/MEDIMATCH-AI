@@ -53,7 +53,7 @@ export function DeskChat({ threadId, side, readOnly, title }: DeskChatProps) {
   }
 
   return (
-    <section aria-label={title} className="flex min-h-0 flex-1 flex-col rounded-xl border border-border bg-surface">
+    <section aria-label={title} className="flex min-h-0 flex-1 flex-col rounded-2xl border border-border bg-surface">
       <h2 className="heading-6 border-b border-border p-4">{title}</h2>
       <div className="flex max-h-[60dvh] min-h-64 flex-1 flex-col gap-3 overflow-y-auto p-4" aria-live="polite">
         {messages.isPending ? (

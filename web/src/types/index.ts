@@ -23,7 +23,7 @@ export interface DoctorProfile {
   specialties: Specialty[]
   created_at?: string | null
   updated_at?: string | null
-  /** "directory": listed from a public directory, not verified by MediMatch, no online booking */
+  /** "directory": listed from a public directory, not verified by Chikitsync, no online booking */
   listing_source?: ListingSource
   source_url?: string | null
   bmdc_number?: string | null
@@ -235,8 +235,17 @@ export interface Conversation {
   initial_message?: string
 }
 
+/** What the assistant has understood so far. Null before it has noted anything, and in a crisis */
+export interface ChatNotes {
+  findings: string[]
+  city?: string | null
+  /** Set only once the assistant has said it in the chat */
+  likely?: string | null
+}
+
 export interface ConversationDetail extends Conversation {
   messages: ChatMessage[]
+  notes?: ChatNotes | null
 }
 
 export interface ChatReply {
@@ -249,6 +258,7 @@ export interface ChatReply {
   followup_field?: string | null
   chips?: { label: string }[]
   safety_kind?: SafetyKind | null
+  notes?: ChatNotes | null
 }
 
 export interface AuditLog {

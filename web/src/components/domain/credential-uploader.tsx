@@ -45,7 +45,7 @@ export function CredentialUploader() {
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
+    <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
       <Field label={t('credentials.documentType')}>
         {(control) => (
           <Select

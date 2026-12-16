@@ -17,7 +17,11 @@ interface Screen {
   options?: SetupOptions
   ready: (page: Page) => Promise<void>
   act?: (page: Page) => Promise<void>
+  prepare?: (backend: Awaited<ReturnType<typeof setup>>) => void
 }
+
+/** The embroidery is sewn in the background. Waits until every piece on the page is done. */
+const stitched = (page: Page) => expect(page.locator('canvas[data-stitches]:not([data-ready])')).toHaveCount(0)
 
 const heading = (text: string | RegExp) => (page: Page) =>
   expect(page.getByRole('heading', { name: text, exact: false }).first()).toBeVisible()
@@ -40,7 +44,7 @@ const SCREENS: Screen[] = [
   { name: 'privacy', path: '/privacy', options: { signedIn: false }, ready: heading(/Privacy policy/i) },
   { name: 'terms', path: '/terms', options: { signedIn: false }, ready: heading(/Terms of use/i) },
   { name: 'not-found', path: '/nope', options: { signedIn: false }, ready: heading(/couldn’t find/i) },
-  { name: 'sign-in', path: '/login', options: { signedIn: false }, ready: heading(/Sign In to MediMatch/i) },
+  { name: 'sign-in', path: '/login', options: { signedIn: false }, ready: heading(/Sign In to Chikitsync/i) },
   { name: 'register', path: '/register?role=doctor', options: { signedIn: false }, ready: heading(/Create Your Account/i) },
   { name: 'chat-consent', path: '/chat', options: { consent: false }, ready: heading(/Before You Start/i) },
   { name: 'chat', path: '/chat', ready: heading(/Symptom Assistant/i), act: async (page) => {
@@ -64,6 +68,9 @@ const SCREENS: Screen[] = [
   { name: 'appointments', path: '/appointments', ready: heading('My Appointments'), act: async (page) => {
     await expect(page.getByText('Dr. Kazi Ahmed')).toBeVisible()
   } },
+  { name: 'live-queue', path: '/appointments', prepare: (backend) => backend.startQueue(3), ready: heading('My Appointments'), act: async (page) => {
+    await expect(page.getByText('3 more patients, then you')).toBeVisible()
+  } },
   { name: 'appointments-empty', path: '/appointments', options: { empty: true }, ready: heading(/No Upcoming Appointments/i) },
   { name: 'account', path: '/account', ready: heading(/Your Details/i) },
   { name: 'doctor-onboarding', path: '/doctor/onboarding', options: { role: 'doctor', emptyDoctorProfile: true, doctorStatus: 'pending' }, ready: heading(/Set Up Your Profile/i) },
@@ -73,6 +80,13 @@ const SCREENS: Screen[] = [
   { name: 'doctor-credentials', path: '/doctor/credentials', options: { role: 'doctor' }, ready: heading(/No Documents Yet/i) },
   { name: 'doctor-verification', path: '/doctor/verification', options: { role: 'doctor' }, ready: heading('History') },
   { name: 'doctor-availability', path: '/doctor/availability', options: { role: 'doctor' }, ready: heading(/Weekly plan/i) },
+  { name: 'doctor-live-day', path: '/doctor/appointments', options: { role: 'doctor' }, prepare: (backend) => backend.startChamber(), ready: heading(/^Appointments$/i), act: async (page) => {
+    await expect(page.getByTestId('serving')).toContainText('Next: serial 6, Salma Begum')
+    await expect(page.getByTestId('serving')).toContainText('1 more after this patient')
+  } },
+  { name: 'pay-deposit', path: '/appointments/a1/pay', prepare: (backend) => {
+    Object.assign(backend.appointments[0], { id: 'a1', status: 'pending_payment', deposit_bdt: 150, hold_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString() })
+  }, ready: heading(/deposit/i) },
   { name: 'doctor-appointments', path: '/doctor/appointments', options: { role: 'doctor' }, ready: heading(/^Appointments$/i), act: async (page) => {
     await expect(page.getByText('Demo Patient Karim')).toBeVisible()
   } },
@@ -110,6 +124,9 @@ const SCREENS: Screen[] = [
   } },
   { name: 'cart-empty', path: '/medicines/cart', options: { empty: true }, ready: heading(/cart is empty/i) },
   { name: 'checkout', path: '/medicines/checkout', ready: heading(/How will you pay/i) },
+  { name: 'order-on-the-way', path: '/medicines/orders/o1', prepare: (backend) => {
+    Object.assign(backend.shop.orders[0], { status: 'on_the_way', accepted_at: '2026-12-12T07:00:00Z', packed_at: '2026-12-12T08:00:00Z', sent_at: '2026-12-12T09:00:00Z' })
+  }, ready: heading(/Order 1001/i) },
   { name: 'order', path: '/medicines/orders/o1', ready: heading(/Order 1001/i) },
   { name: 'pharmacy-orders', path: '/pharmacy', options: { role: 'pharmacy' }, ready: heading('Lazz Pharma'), act: async (page) => {
     await expect(page.getByText('Order 1001')).toBeVisible()
@@ -145,12 +162,14 @@ for (const screen of SCREENS) {
     test(`${screen.name} at ${viewport.name}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       const problems = trackProblems(page)
-      await setup(page, screen.options)
+      const backend = await setup(page, screen.options)
+      screen.prepare?.(backend)
       await page.goto(screen.path)
       await screen.ready(page)
       await screen.act?.(page)
       await page.evaluate(() => document.fonts.ready)
       await page.evaluate(() => window.scrollTo(0, 0))
+      await stitched(page)
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(overflow, 'page must not scroll sideways').toBeLessThanOrEqual(0)
@@ -174,10 +193,10 @@ test('a long Bangla profile fits without overflow at 360px', async ({ page }) =>
   backend.doctors[0].full_name = 'ডা. মোহাম্মদ আব্দুল্লাহ আল মামুন চৌধুরী'
   await page.goto('/doctors/d1')
   await expect(page.getByText(BANGLA_BIO)).toBeVisible()
-  await page.evaluate(() => document.fonts.load('16px "Noto Sans Bengali"', 'আ'))
+  await page.evaluate(() => document.fonts.load('16px "Anek Bangla"', 'আ'))
   await page.evaluate(() => document.fonts.ready)
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
-  expect(await page.evaluate(() => document.fonts.check('16px "Noto Sans Bengali"', 'আ'))).toBe(true)
+  expect(await page.evaluate(() => document.fonts.check('16px "Anek Bangla"', 'আ'))).toBe(true)
   await page.screenshot({ path: 'screenshots/after/bangla/mobile.png', fullPage: true, animations: 'disabled' })
 })

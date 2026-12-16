@@ -34,7 +34,7 @@ const NEXT_STEP: Partial<Record<OrderStatus, OrderStep>> = {
 function Prescribed({ order }: { order: PharmacyOrder }) {
   const { t } = useTranslation()
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 md:p-6">
+    <section className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-4 md:p-6">
       <div>
         <h2 className="heading-6">{t('pharmacy.prescription')}</h2>
         {order.sources.some((source) => source.kind === 'photo') && (
@@ -154,11 +154,11 @@ export default function PharmacyOrderPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Prescribed order={order} />
         <div className="flex flex-col gap-4">
-          <section className="rounded-xl border border-border bg-surface p-4 md:p-6">
+          <section className="rounded-2xl border border-border bg-surface p-4 md:p-6">
             <h2 className="mb-3 heading-6">{t('pharmacy.ordered')}</h2>
             <OrderItems order={order} flagUnprescribed />
           </section>
-          <section className="flex flex-col items-start gap-1 rounded-xl border border-border bg-surface p-4 md:p-6">
+          <section className="flex flex-col items-start gap-1 rounded-2xl border border-border bg-surface p-4 md:p-6">
             <h2 className="heading-6">{t('pharmacy.patient')}</h2>
             <p className="body-3">{order.recipient_name}</p>
             <p className="body-3 break-words">{order.address}</p>
@@ -187,8 +187,7 @@ export default function PharmacyOrderPage() {
               </Button>
             </div>
           )}
-          <section className="rounded-xl border border-border bg-surface p-4 md:p-6">
-            <h2 className="mb-4 heading-6">{t('medicines.order.progress')}</h2>
+          <section>
             <OrderProgress order={order} />
           </section>
         </div>

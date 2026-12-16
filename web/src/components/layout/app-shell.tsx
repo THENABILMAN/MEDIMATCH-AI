@@ -11,6 +11,7 @@ import type { UserRole } from '../../types'
 import { ErrorBoundary } from '../common/ErrorBoundary'
 import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
+import { Cloth, motif } from '../ui/embroidery'
 import { IconButton } from '../ui/icon-button'
 import { Sheet } from '../ui/sheet'
 import { LanguageSwitch } from './language-switch'
@@ -67,17 +68,35 @@ const NAV: Record<UserRole | 'public', NavItem[]> = {
   ],
 }
 
-function barLink({ isActive }: { isActive: boolean }) {
-  return cn(
-    'body-5 flex min-h-10 items-center rounded-full px-2 py-2 whitespace-nowrap transition-colors min-[1440px]:px-3',
-    isActive ? 'bg-primary text-white' : 'text-muted hover:bg-canvas hover:text-ink'
-  )
+const ON_CLOTH = 'text-white hover:bg-primary-hover active:bg-primary-pressed'
+
+function barLink(onCloth: boolean) {
+  return ({ isActive }: { isActive: boolean }) =>
+    cn(
+      'body-2 flex min-h-10 items-center rounded-xl px-2 py-2 whitespace-nowrap transition-colors min-[1440px]:px-3',
+      onCloth ? ON_CLOTH : isActive ? 'bg-primary text-white' : 'text-muted hover:bg-canvas hover:text-ink'
+    )
+}
+
+const CLOTH_ENDS = 48
+
+/** The bar floats over the stitched hero until the page starts to move. */
+function useOverCloth(isHome: boolean) {
+  const [atTop, setAtTop] = useState(() => window.scrollY < CLOTH_ENDS)
+  useEffect(() => {
+    if (!isHome) return
+    const update = () => setAtTop(window.scrollY < CLOTH_ENDS)
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  }, [isHome])
+  return isHome && atTop
 }
 
 function railLink({ isActive }: { isActive: boolean }) {
   return cn(
-    'flex min-h-9 items-center rounded-full px-3 transition-colors',
-    isActive ? 'body-5 bg-primary text-white' : 'body-6 text-muted hover:bg-canvas hover:text-ink'
+    'flex min-h-9 items-center rounded-xl px-3 transition-colors',
+    isActive ? 'body-5 bg-white text-primary' : 'body-6 text-white hover:bg-primary-hover'
   )
 }
 
@@ -138,7 +157,7 @@ function EmergencyLink() {
   return (
     <a
       href={`tel:${EMERGENCY_NUMBER}`}
-      className="body-5 inline-flex min-h-10 items-center gap-1 rounded-full bg-danger px-3 whitespace-nowrap text-white transition-[background-color,transform] hover:bg-danger-pressed active:scale-[0.98]"
+      className="body-5 inline-flex min-h-10 items-center gap-1 rounded-xl bg-danger px-3 whitespace-nowrap text-white transition-[background-color,transform] hover:bg-danger-pressed active:scale-[0.98]"
     >
       <Phone aria-hidden className="size-4" />
       {t('nav.emergency', { number: EMERGENCY_NUMBER })}
@@ -155,9 +174,12 @@ function SiteFooter() {
     { to: '/terms', label: 'legal.terms.link' },
   ]
   return (
-    <footer className="border-t border-border bg-surface print:hidden">
+    <footer className="bg-primary-pressed text-white print:hidden">
       <div className="home-gutter flex flex-col gap-4 py-8 md:flex-row md:items-center md:justify-between">
-        <p className="body-6 max-w-[56ch] text-muted">{t('home.footer')}</p>
+        <div className="flex flex-col items-start gap-3">
+          <Logo onCloth />
+          <p className="body-6 max-w-[56ch]">{t('home.footer')}</p>
+        </div>
         <nav aria-label={t('nav.footer')} className="flex flex-wrap gap-x-4 gap-y-2">
           {links.map((item) => (
             <Link key={item.to} to={item.to} className="body-5 whitespace-nowrap underline underline-offset-4">
@@ -188,6 +210,7 @@ export function AppShell() {
   const wide = items.length > 5
   const onBar = wide ? 'hidden xl:flex' : 'hidden lg:flex'
   const isHome = pathname === '/'
+  const onCloth = useOverCloth(isHome)
   const showFooter = !isAdmin && !pathname.startsWith('/chat')
   const linkDelay = Math.min(LINK_STEP_MS, LINK_SEQUENCE_MS / Math.max(items.length, 1))
 
@@ -207,25 +230,30 @@ export function AppShell() {
       </a>
 
       {isAdmin && (
-        <aside className="sticky top-0 hidden h-dvh flex-col gap-4 border-r border-border bg-surface p-3 lg:flex">
-          <div className="px-3 pt-2">
-            <Logo />
-          </div>
-          <nav aria-label={t('nav.main')} className="flex flex-col gap-0.5">
-            {items.map((item) => (
-              <NavLink key={item.to} to={item.to} end={EXACT.has(item.to)} className={railLink}>
-                <NavLabel item={item} counts={counts} />
-              </NavLink>
-            ))}
-          </nav>
-          <div className="mt-auto flex flex-col items-start gap-1">
-            <LanguageSwitch />
-            <Button variant="ghost" size="sm" onClick={() => void signOut()}>
-              <SignOut aria-hidden className="size-4" />
-              {t('nav.signOut')}
-            </Button>
-          </div>
-        </aside>
+        <Cloth className="sticky top-0 hidden h-dvh lg:block">
+          <aside className="flex h-full flex-col gap-4 p-3">
+            <div className="px-3 pt-2" {...motif({ kind: 'quiet' })}>
+              <Logo onCloth />
+            </div>
+            <nav aria-label={t('nav.main')} className="flex flex-col gap-0.5" {...motif({ kind: 'quiet' })}>
+              {items.map((item) => (
+                <NavLink key={item.to} to={item.to} end={EXACT.has(item.to)} className={railLink}>
+                  <NavLabel item={item} counts={counts} />
+                </NavLink>
+              ))}
+            </nav>
+            <div className="flex min-h-0 flex-1 items-center justify-center">
+              <div className="hidden size-28 [@media(min-height:760px)]:block" {...motif({ kind: 'lotus', done: 8 })} />
+            </div>
+            <div className="flex flex-col items-start gap-1" {...motif({ kind: 'quiet' })}>
+              <LanguageSwitch className={ON_CLOTH} />
+              <Button variant="ghost" size="sm" className={ON_CLOTH} onClick={() => void signOut()}>
+                <SignOut aria-hidden className="size-4" />
+                {t('nav.signOut')}
+              </Button>
+            </div>
+          </aside>
+        </Cloth>
       )}
 
       <div className="flex min-h-dvh min-w-0 flex-col">
@@ -235,12 +263,17 @@ export function AppShell() {
             isAdmin && 'lg:hidden'
           )}
         >
-          <div className="pointer-events-auto flex h-14 w-fit max-w-full items-center gap-4 rounded-2xl border border-border bg-surface/80 px-3 backdrop-blur-md">
+          <div
+            className={cn(
+              'pointer-events-auto flex h-14 w-full max-w-[1376px] items-center justify-between gap-4 rounded-2xl border px-3 transition-colors md:px-4',
+              onCloth ? 'border-transparent text-white' : 'border-border bg-surface/90 backdrop-blur-md'
+            )}
+          >
             <div className="flex min-w-0 items-center gap-4">
-              <Logo compact={showEmergency} />
+              <Logo compact={showEmergency} onCloth={onCloth} />
               <nav aria-label={t('nav.main')} className={cn('items-center gap-1', onBar)}>
                 {items.map((item) => (
-                  <NavLink key={item.to} to={item.to} end={EXACT.has(item.to)} className={barLink}>
+                  <NavLink key={item.to} to={item.to} end={EXACT.has(item.to)} className={barLink(onCloth)}>
                     <NavLabel item={item} counts={counts} />
                   </NavLink>
                 ))}
@@ -250,14 +283,14 @@ export function AppShell() {
             <div className="flex items-center gap-2">
               {showEmergency && <EmergencyLink />}
               <div className={cn('items-center gap-1', onBar)}>
-                <LanguageSwitch />
+                <LanguageSwitch className={cn(onCloth && ON_CLOTH)} />
                 {user ? (
-                  <Button variant="ghost" size="sm" onClick={() => void signOut()}>
+                  <Button variant="ghost" size="sm" className={cn(onCloth && ON_CLOTH)} onClick={() => void signOut()}>
                     {t('nav.signOut')}
                   </Button>
                 ) : (
                   <>
-                    <Button asChild variant="ghost" size="sm">
+                    <Button asChild variant="ghost" size="sm" className={cn(onCloth && ON_CLOTH)}>
                       <NavLink to="/login">{t('nav.signIn')}</NavLink>
                     </Button>
                     {/* The home page keeps one main action above the fold */}
@@ -270,7 +303,10 @@ export function AppShell() {
                 )}
               </div>
               <div className={wide ? 'xl:hidden' : 'lg:hidden'}>
-                <IconButton label={t('nav.openMenu')} onClick={() => setMenuOpen(true)}>
+                <IconButton
+                  label={t('nav.openMenu')}
+                  className={cn(onCloth && ON_CLOTH)}
+                  onClick={() => setMenuOpen(true)}>
                   <MenuGlyph open={menuOpen} />
                 </IconButton>
               </div>

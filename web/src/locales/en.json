@@ -69,8 +69,29 @@
     "home": "Go to home"
   },
   "home": {
-    "brandTagline": "The right doctor, matched by AI",
-    "lead": "Tell our AI assistant what’s wrong in Bangla, English or Banglish. It asks one question at a time, then shortlists doctors in your city who can help, with the reason for each one.",
+    "lead": "Doctors, serials, records and medicines, all in sync. Start by telling Medi what’s wrong, in Bangla, English or Banglish.",
+    "nextChamber": "Next chamber",
+    "nextSerial": "Next serial",
+    "thread": {
+      "title": "One thread through your whole treatment",
+      "lead": "Most apps help with one step. Chikitsync stays with you from the first symptom to the medicines at your door.",
+      "medi": {
+        "title": "Tell Medi",
+        "body": "Our AI asks until it has a good idea of what is wrong, then finds the right kind of doctor."
+      },
+      "serial": {
+        "title": "Take a serial",
+        "body": "Know your number before you leave home, and watch the queue move on the day."
+      },
+      "records": {
+        "title": "Keep your records",
+        "body": "Prescriptions, tests and advice from your doctor stay in one place."
+      },
+      "medicines": {
+        "title": "Get your medicines",
+        "body": "Take a photo of your prescription, check each line, and have it delivered."
+      }
+    },
     "inputLabel": "What are you feeling?",
     "inputPlaceholder": "For example: a headache and dizziness since yesterday…",
     "startChat": "Find my doctor",
@@ -93,7 +114,7 @@
       },
       "book": {
         "title": "Book a time or contact the hospital",
-        "body": "Doctors who joined MediMatch take bookings here, and a booked time can’t be taken twice. For a doctor listed from a public directory, contact their hospital."
+        "body": "Doctors who joined Chikitsync take bookings here, and a booked time can’t be taken twice. For a doctor listed from a public directory, contact their hospital."
       }
     },
     "indexTitle": "Doctors you can see now",
@@ -145,14 +166,14 @@
       },
       "privacy": {
         "q": "What happens to what I write?",
-        "a": "You agree before your first message. Names, phone numbers and emails we detect are removed before your words reach the AI provider. Chats are erased after a year without use, and you can erase yours from your account at any time."
+        "a": "You agree before your first message. Names, phone numbers and emails we detect are removed before your words reach the AI, which runs on our own computer. Chats are erased after a year without use, and you can erase yours from your account at any time."
       },
       "fee": {
         "q": "What does a visit cost?",
-        "a": "MediMatch is free for patients. Each doctor sets their own fee, and you see it before you book. You don’t pay inside MediMatch."
+        "a": "Chikitsync is free for patients. Each doctor sets their own fee, and you see it before you book. You pay a small deposit by bKash or Nagad to confirm your serial, and the rest to the doctor at the visit."
       },
       "join": {
-        "q": "I’m a doctor. how do I join?",
+        "q": "I’m a doctor. How do I join?",
         "a": "Create a doctor account and send your BMDC registration and degree certificates. Patients see your profile once it is approved. Doctors pay a fee per completed appointment or a monthly subscription, and you choose which."
       },
       "account": {
@@ -161,16 +182,16 @@
       },
       "cancel": {
         "q": "Can I cancel an appointment?",
-        "a": "Yes. Open My appointments and cancel it. The time becomes free for other patients."
+        "a": "Yes, until the chamber opens. Open My appointments and cancel it. If you had paid your deposit, part of it comes back."
       },
       "verified": {
         "q": "Are all the doctors verified?",
-        "a": "No. Doctors who join MediMatch send their documents, and our team reviews them before they are marked Verified. Others are listed from a public doctor directory and marked Not yet verified. You contact their hospital to book."
+        "a": "No. Doctors who join Chikitsync send their documents, and our team reviews them before they are marked Verified. Others are listed from a public doctor directory and marked Not yet verified. You contact their hospital to book."
       }
     },
     "startTitle": "Start with one sentence.",
     "startLead": "You say what you feel. The assistant does the asking, and you choose the doctor and the time.",
-    "footer": "MediMatch helps you find a doctor. It does not provide medical advice, diagnosis or treatment.",
+    "footer": "Chikitsync helps you find a doctor. It does not provide medical advice, diagnosis or treatment.",
     "forDoctors": "For doctors",
     "titleFirst": "Say how you feel.",
     "titleSecond": "Find who can help.",
@@ -178,7 +199,7 @@
     "exampleScroll": "Example, plays as you scroll",
     "proof": "Each doctor shows whether our team has checked their BMDC registration and degree certificates.",
     "problemTitle": "Most people start with a symptom, not a specialty",
-    "problemBody": "A doctor search only helps once you know which specialty you need. MediMatch starts with what you feel, asks what it needs to know, and points you to the kind of doctor who can look at it.",
+    "problemBody": "A doctor search only helps once you know which specialty you need. Chikitsync starts with what you feel, asks what it needs to know, and points you to the kind of doctor who can look at it.",
     "benefitsTitle": "Built for someone who is worried and short of time",
     "benefits": {
       "words": {
@@ -202,18 +223,18 @@
         "body": "You see each doctor’s fee and soonest time before you book, and a booked time can’t be taken by anyone else."
       }
     },
-    "taglineLabel": "Why MediMatch exists",
+    "taglineLabel": "Why Chikitsync exists",
     "taglineFirst": "Nobody should have to guess",
     "taglineSecond": "which doctor to see.",
     "promisesTitle": "You can change your mind at any step",
     "promises": {
       "payment": {
         "title": "Free for patients",
-        "body": "Symptom chat, doctor comparison and booking cost nothing. You pay only the doctor’s own fee, which you see before you book."
+        "body": "Symptom chat and doctor comparison cost nothing. You pay only the doctor’s own fee, which you see before you book: a small deposit now, and the rest at the visit."
       },
       "cancel": {
         "title": "Cancel from your account",
-        "body": "Cancel an upcoming appointment from My appointments, and the time goes back on the doctor’s schedule."
+        "body": "Cancel from My appointments until the chamber opens. You see how much of your deposit comes back before you confirm."
       },
       "erase": {
         "title": "Erase your chats",
@@ -223,7 +244,7 @@
     "browse": "Browse doctors"
   },
   "auth": {
-    "signInTitle": "Sign in to MediMatch",
+    "signInTitle": "Sign in to Chikitsync",
     "registerTitle": "Create your account",
     "email": "Email",
     "password": "Password",
@@ -231,7 +252,7 @@
     "phone": "Phone number",
     "signingIn": "Signing in…",
     "creating": "Creating account…",
-    "noAccount": "New to MediMatch?",
+    "noAccount": "New to Chikitsync?",
     "haveAccount": "Already have an account?",
     "signInFailed": "That email and password don’t match. Check them and try again.",
     "emailInvalid": "Enter an email address, such as name@example.com.",
@@ -263,7 +284,7 @@
     "feeNotListed": "Fee not listed",
     "contactToBook": "Contact the hospital to book",
     "notVerified": "Not yet verified",
-    "directoryNote": "Listed from a public doctor directory. MediMatch has not verified this doctor’s credentials, and online booking isn’t available yet.",
+    "directoryNote": "Listed from a public doctor directory. Chikitsync has not verified this doctor’s credentials, and online booking isn’t available yet.",
     "listedSpecialty": "Listed specialty",
     "designation": "Position",
     "bmdc": "BMDC registration",
@@ -353,11 +374,16 @@
     "yourSerial": "Your serial",
     "yourTurn": "Your turn",
     "about": "About {{time}}",
-    "serialsLeft": "Serials left",
-    "leftOf": "{{left}} of {{total}}",
-    "serialNote": "The doctor sees patients in serial order. Your turn time is an estimate, so come a little early. Times are Dhaka time.",
+    "serialNote": "The doctor sees patients in serial order. Your turn time is an estimate, so come a little early. A small deposit by bKash or Nagad holds your place. Times are Dhaka time.",
     "pickDay": "Choose a day to see your serial.",
-    "getSerial": "Get serial",
+    "getSerial": "Get serial {{serial}}",
+    "before_zero": "You are first",
+    "before_one": "{{count}} serial given before yours",
+    "before_other": "{{count}} serials given before yours",
+    "after_zero": "This is the last place",
+    "after_one": "{{count}} place left after yours",
+    "after_other": "{{count}} places left after yours",
+    "leftShort": "{{left}} left",
     "noDaysTitle": "No serials to take right now",
     "noDaysBody": "This doctor has no chamber days with serials left in the next two weeks. Another doctor may be able to see you sooner."
   },
@@ -418,6 +444,10 @@
     },
     "serial": "Serial {{serial}}",
     "turnAbout": "Turn about {{time}}",
+    "aheadTitle_one": "{{count}} more patient, then you",
+    "aheadTitle_other": "{{count}} more patients, then you",
+    "yourTurnTitle": "It is your turn",
+    "opensOn": "{{date}}, opens {{time}}",
     "nowServing_one": "Now serving serial {{serial}}. {{count}} patient ahead of you.",
     "nowServing_other": "Now serving serial {{serial}}. {{count}} patients ahead of you.",
     "yourTurnNow": "Now serving serial {{serial}}. It is your turn.",
@@ -446,6 +476,15 @@
     "send": "Send",
     "thinking": "Finding the right question to ask…",
     "suggestedAnswers": "Suggested answers",
+    "notes": {
+      "title": "What Medi knows so far",
+      "lead": "Each thing you tell Medi sews a petal. If something is wrong, just say so.",
+      "empty": "Each thing you tell Medi sews a petal of this flower.",
+      "city": "Looking in {{city}}",
+      "anywhere": "Looking anywhere in Bangladesh",
+      "likely": "Most likely: {{condition}}",
+      "confirm": "This is not certain. A doctor needs to confirm it."
+    },
     "notSent": "Your message wasn’t sent",
     "notSentEmergency": "If this is an emergency, call {{number}} now.",
     "emergencyHeading": "Medical emergency",
@@ -718,7 +757,7 @@
     "privacy": {
       "link": "Privacy policy",
       "title": "Privacy policy",
-      "lead": "What MediMatch keeps about you, where it goes and how long it stays.",
+      "lead": "What Chikitsync keeps about you, where it goes and how long it stays.",
       "stored": {
         "title": "What we keep",
         "body": "Your name, phone number and email, your appointments, and your chats with the assistant once you have agreed to its use. Doctors also send the documents we use to verify them."
@@ -747,10 +786,10 @@
     "terms": {
       "link": "Terms of use",
       "title": "Terms of use",
-      "lead": "What MediMatch is, and what it is not.",
+      "lead": "What Chikitsync is, and what it is not.",
       "service": {
-        "title": "What MediMatch does",
-        "body": "MediMatch helps you find a doctor and book a time. It does not provide medical advice, diagnosis or treatment."
+        "title": "What Chikitsync does",
+        "body": "Chikitsync helps you find a doctor, take a serial, keep your records and order medicines. It does not provide medical advice, diagnosis or treatment."
       },
       "emergency": {
         "title": "Emergencies",
@@ -762,11 +801,11 @@
       },
       "doctors": {
         "title": "Doctors and fees",
-        "body": "Doctors who join MediMatch have their documents reviewed and are marked verified. Others are listed from a public directory and labelled Not yet verified. Your care is between you and your doctor. Each doctor sets their own fee, and you don’t pay inside MediMatch."
+        "body": "Doctors who join Chikitsync have their documents reviewed and are marked verified. Others are listed from a public directory and labelled Not yet verified. Your care is between you and your doctor. Each doctor sets their own fee. You pay a small deposit here by bKash or Nagad, and the rest to the doctor at the visit."
       },
       "appointments": {
         "title": "Appointments",
-        "body": "A booked time is yours until you or the doctor cancels it. When it is cancelled, the time becomes free for other patients."
+        "body": "A deposit confirms your serial. Your turn time is an estimate, and the chamber can change the order. If you cancel a confirmed visit before the chamber opens, part of your deposit comes back. If the doctor cancels, all of it does."
       },
       "account": {
         "title": "Your account",
@@ -774,16 +813,16 @@
       },
       "billing": {
         "title": "Fees for doctors",
-        "body": "MediMatch is free for patients. Doctors pay a fee per completed appointment or a monthly subscription, and choose which from their billing page. Nothing is paid inside the app."
+        "body": "Chikitsync is free for patients. Doctors pay a fee per completed appointment or a monthly subscription, and choose which from their billing page. They pay by bKash or Nagad."
       }
     }
   },
   "forDoctors": {
     "title": "Reach patients who are looking for your specialty",
-    "lead": "Patients describe what they feel, and MediMatch shortlists doctors who can help. When you join, patients can book you here and your profile is marked verified once our team checks it. It stays free for patients, so more of them can find you.",
+    "lead": "Patients describe what they feel, and Chikitsync shortlists doctors who can help. When you join, patients can book you here and your profile is marked verified once our team checks it. It stays free for patients, so more of them can find you.",
     "action": "Create a doctor account",
     "plansTitle": "Choose how you pay",
-    "plansLead": "You pick one plan and can change it later. Nothing is paid inside the app.",
+    "plansLead": "You pick one plan and can change it later. You pay by bKash or Nagad.",
     "joinTitle": "How to join",
     "steps": {
       "profile": {
@@ -802,7 +841,7 @@
   },
   "billing": {
     "title": "Billing",
-    "lead": "MediMatch is free for patients. Doctors pay in one of two ways, and you choose which.",
+    "lead": "Chikitsync is free for patients. Doctors pay in one of two ways, and you choose which.",
     "priceLater": "Pricing is shared during onboarding.",
     "perAppointment": "per completed appointment",
     "perMonth": "a month",
@@ -1111,7 +1150,7 @@
     "title": "Assistants",
     "lead": "Add the Gmail of someone who runs your chamber. Once they sign in with it, they can arrange your patients' turns, tell them when you are late or on a break, and answer their messages. Assistants never see medical records or payments.",
     "emailLabel": "Assistant's Gmail",
-    "emailHint": "They sign in to MediMatch with Google using this address.",
+    "emailHint": "They sign in to Chikitsync with Google using this address.",
     "badEmail": "Enter an email address, such as name@gmail.com",
     "add": "Add assistant",
     "invited": "Invite sent to {{email}}. It takes effect when they sign in.",
@@ -1168,6 +1207,10 @@
     "emptyQueueTitle": "No serials on this day",
     "emptyQueueBody": "Patients who take a serial for this day appear here.",
     "serving": "With the doctor",
+    "nextUp": "Next: serial {{serial}}, {{patient}}",
+    "lastOne": "This is the last patient waiting.",
+    "afterThis_one": "{{count}} more after this patient",
+    "afterThis_other": "{{count}} more after this patient",
     "ahead_one": "{{count}} ahead",
     "ahead_other": "{{count}} ahead",
     "depositOpen": "Deposit not paid",
@@ -1240,13 +1283,13 @@
   "medicines": {
     "title": "Medicines",
     "lead": "Take a photo of your prescription, check the medicines, and have them delivered.",
-    "demo": "This is a university project. Orders are handled inside MediMatch and are not connected to the real {{pharmacy}} shop.",
+    "demo": "This is a university project. Orders are handled inside Chikitsync and are not connected to the real {{pharmacy}} shop.",
     "uploadTitle": "Order from a prescription",
     "uploadBody": "Lay the page flat in good light and fit all of it in the photo. AI reads the medicines on our own computer, then you check each one.",
     "upload": "Add prescription photo",
     "uploadHint": "JPEG, PNG or WebP, up to 10 MB.",
     "reading": "Reading your prescription. This takes about 20 seconds.",
-    "fromDoctor": "Has a MediMatch doctor sent you a prescription? Open it in your records and order from there.",
+    "fromDoctor": "Has a Chikitsync doctor sent you a prescription? Open it in your records and order from there.",
     "openRecords": "Open my records",
     "cartLink_one": "Cart, {{count}} medicine",
     "cartLink_other": "Cart, {{count}} medicines",
@@ -1425,7 +1468,7 @@
     },
     "prescription": "Prescription",
     "prescriptionHint": "The photo is what counts. The lines below it were read by AI and can be wrong.",
-    "recordFrom": "Sent by {{doctor}} on MediMatch",
+    "recordFrom": "Sent by {{doctor}} on Chikitsync",
     "photoAlt": "The patient’s prescription",
     "openPhoto": "Open full size",
     "photoFailed": "The photo could not be opened.",
@@ -1495,7 +1538,7 @@
     "open": "Taking orders",
     "closed": "Closed",
     "staffEmail": "Gmail to add",
-    "staffHint": "Use a Gmail with no patient history on MediMatch.",
+    "staffHint": "Use a Gmail with no patient history on Chikitsync.",
     "add": "Add",
     "invited": "{{email}} can now sign in to run the pharmacy",
     "noStaff": "Nobody runs this pharmacy yet.",

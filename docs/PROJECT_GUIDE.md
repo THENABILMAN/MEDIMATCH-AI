@@ -307,9 +307,14 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
   - Mobile: patients get a Medicines tab, with Account moved to a button at the top of each tab, and can order from a doctor's record. Whoever runs the pharmacy gets their own app: orders with a waiting count, medicines and prices, and the shop's details. Tried with the real reader and a local database in a phone-sized browser, from photo to delivered. Not yet tried on a real phone's camera
   - The reader was tried on three pages in handwriting fonts: 5 of 6 medicines matched exactly and the sixth was left for the patient to choose. Real doctors' handwriting has not been tested
   - 1106 backend tests on local Supabase, 93 Vitest, 213 Playwright and 55 Flutter tests pass
+- [x] **Phase 5n: Chikitsync Rebrand**
+  - New name, logo and nakshi kantha look on the whole website and the mobile app. Rules in `docs/DESIGN.md`
+  - The stitching shows real state: petals for what Medi knows, a thread through the chamber's queue, the patient's serial, and an order's steps. Web code in `web/src/stitch`, mobile in `mobile/lib/stitch`
+  - The chat API returns `notes`, what the assistant has understood so far, and patients can check it on both
+  - 96 Vitest, 227 Playwright and 61 Flutter tests pass on mocked APIs, and the Android app builds. Not yet tried on a real phone or with the real assistant
 - [ ] **Phase 6: Mobile App & Production Deployment**
   - [x] Flutter app in `mobile/` (Flutter 3.50, `material_ui`): patients chat with Medi, see emergency and crisis alerts, find doctors, book, and manage appointments; doctors manage appointments, open times and their practice profile. Admins use the web
-  - [x] Same API and Supabase sign-in as the web app, same black and white design with violet for AI, MediMatch launcher icon. Directory doctors show "Not yet verified" and cannot be booked
+  - [x] Same API and Supabase sign-in as the web app, same design as the web, Chikitsync launcher icon. Directory doctors show "Not yet verified" and cannot be booked
   - [x] 15 Flutter tests on a fake server. Walked through in a phone-sized browser against local Supabase, the backend, the local model and MongoDB: sign in, a 5-turn chat ending in a migraine assessment and Neurology doctors, the 999 alert, search, booking, and the doctor's appointments, availability and practice tabs
   - [ ] Credential upload and billing are on the web only
   - [ ] Production deployment
@@ -317,6 +322,7 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
 ---
 
 ## Decisions Log
+- **2026-12-16**: The owner renamed the product Chikitsync (চিকিৎসিঙ্ক, chikitsa + sync) and replaced the black and white look with nakshi kantha: indigo, gold thread and the Anek fonts. Internal names such as the database, the local model and the Android app ID stay `medimatch`.
 - **2026-12-16**: On the owner's instruction, patients order medicines from a prescription photo, with Lazz Pharma as the first pharmacy. The AI only reads the page. It never suggests or changes a medicine, the patient confirms every line, and the pharmacy checks the photo before accepting, so rule 3 still holds.
 - **2026-12-16**: Which product a line means is decided by rules, not the model, because the model's own "is this clear" answer was always the same. `qwen3-vl:4b` was chosen over the chat model by test, because the chat model lost names and durations.
 - **2026-12-16**: One pharmacy an order, and the order keeps its own names and prices, so a later price change never rewrites what was bought. A transaction ID cannot pay for both an order and a visit.

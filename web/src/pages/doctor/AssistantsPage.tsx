@@ -61,7 +61,7 @@ export default function AssistantsPage() {
 
       <form
         onSubmit={(event) => void submit(event)}
-        className="mb-8 grid gap-3 rounded-xl border border-border bg-surface p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start"
+        className="mb-8 grid gap-3 rounded-2xl border border-border bg-surface p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start"
         noValidate
       >
         <Field label={t('assistants.emailLabel')} hint={t('assistants.emailHint')} error={error}>
@@ -86,7 +86,7 @@ export default function AssistantsPage() {
       ) : assistants.isError ? (
         <ErrorState error={assistants.error} onRetry={() => void assistants.refetch()} />
       ) : assistants.data.length === 0 ? (
-        <EmptyState illustration="calendar" title={t('assistants.emptyTitle')} description={t('assistants.emptyBody')} />
+        <EmptyState illustration="person" title={t('assistants.emptyTitle')} description={t('assistants.emptyBody')} />
       ) : (
         <AppointmentPanel>
           {assistants.data.map((row) => (

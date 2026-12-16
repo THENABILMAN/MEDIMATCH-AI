@@ -42,7 +42,7 @@ export default function InboxPage() {
       ) : inbox.isError ? (
         <ErrorState error={inbox.error} onRetry={() => void inbox.refetch()} />
       ) : threads.length === 0 ? (
-        <EmptyState illustration="search" title={t('desk.noChatsTitle')} description={t('desk.noChatsDesk')} />
+        <EmptyState illustration="chat" title={t('desk.noChatsTitle')} description={t('desk.noChatsDesk')} />
       ) : (
         <div className="grid gap-4 md:grid-cols-[320px_minmax(0,1fr)] md:items-start">
           <ThreadList

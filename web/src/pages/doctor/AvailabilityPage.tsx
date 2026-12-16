@@ -109,7 +109,7 @@ export default function AvailabilityPage() {
       ) : schedule.isError ? (
         <ErrorState error={schedule.error} onRetry={() => void schedule.refetch()} />
       ) : (
-        <section aria-labelledby="plan-title" className="rounded-xl border border-border bg-surface p-4 md:p-6">
+        <section aria-labelledby="plan-title" className="rounded-2xl border border-border bg-surface p-4 md:p-6">
           <h2 id="plan-title" className="heading-6">
             {t('availability.weekly')}
           </h2>
@@ -191,7 +191,7 @@ export default function AvailabilityPage() {
         </section>
       )}
 
-      <section aria-labelledby="closed-title" className="mt-6 rounded-xl border border-border bg-surface p-4 md:p-6">
+      <section aria-labelledby="closed-title" className="mt-6 rounded-2xl border border-border bg-surface p-4 md:p-6">
         <h2 id="closed-title" className="heading-6">
           {t('availability.closedTitle')}
         </h2>

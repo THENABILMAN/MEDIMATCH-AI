@@ -76,9 +76,9 @@ export default function PatientDetailPage() {
         <section className="flex flex-col gap-3">
           <h2 className="heading-6">{t('myPatients.records')}</h2>
           {records.length === 0 ? (
-            <EmptyState illustration="document" title={t('myPatients.noRecordsTitle')} description={t('myPatients.noRecordsBody')} />
+            <EmptyState illustration="record" title={t('myPatients.noRecordsTitle')} description={t('myPatients.noRecordsBody')} />
           ) : (
-            <ul className="rounded-xl border border-border bg-surface">
+            <ul className="rounded-2xl border border-border bg-surface">
               {records.map((record) => {
                 const newReports = record.reports.filter((report) => !report.seen_at).length
                 return (
@@ -106,7 +106,7 @@ export default function PatientDetailPage() {
 
         <section className="flex flex-col gap-3">
           <h2 className="heading-6">{t('myPatients.visits')}</h2>
-          <ul className="rounded-xl border border-border bg-surface">
+          <ul className="rounded-2xl border border-border bg-surface">
             {visits.map((visit) => (
               <li key={visit.appointment_id} className="flex items-center gap-3 border-b border-border p-3 last:border-b-0">
                 <div className="min-w-0 flex-1">

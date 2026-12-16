@@ -1,32 +1,45 @@
 /* The only place colours and scale values are defined. See docs/DESIGN.md. */
 :root {
-  --ink: #000000;
-  --muted: #494949;
+  --ink: #14173f;
+  --muted: #50557f;
   --surface: #ffffff;
-  --canvas: #eaeaea;
-  --border: #d8d8d8;
-  --border-control: #595959;
+  --canvas: #f1f2fb;
+  --border: #d6d9f0;
+  --border-control: #6a70a6;
 
-  --primary: #161616;
-  --primary-hover: #333333;
-  --primary-pressed: #000000;
-  --primary-tint: #f4f4f4;
+  /* Indigo cloth: links, selection, focus and the stitched panels */
+  --primary: #232c9c;
+  --primary-hover: #323cbd;
+  --primary-pressed: #181e70;
+  --primary-tint: #e7e9fc;
 
-  --ai: #805090;
-  --ai-tint: #f3ecf6;
+  /* Gold thread: the main action on a screen. Its text is always ink, never white */
+  --action: #ffb21a;
+  --action-hover: #ffc14a;
+  --action-pressed: #f5a100;
+  --action-edge: #c47f00;
 
-  --danger: #b3261e;
-  --danger-pressed: #8c1d18;
-  --danger-tint: #fcebea;
-  --warning: #8a5300;
-  --warning-tint: #fdf3e3;
-  --success: #1e7a3c;
-  --success-tint: #e8f5ec;
+  /* Decoration only, never text */
+  --rose: #ff6a9a;
+  --thread: #9aa3ff;
 
-  --font-ui: 'Manrope', 'Noto Sans Bengali', system-ui, sans-serif;
+  --ai: #7a2e8e;
+  --ai-tint: #f7ecf9;
 
-  --overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
-  --scrim: rgb(0 0 0 / 0.4);
+  --danger: #c92a2a;
+  --danger-pressed: #9c1c1c;
+  --danger-tint: #fdecec;
+  --warning: #855000;
+  --warning-tint: #fff3dc;
+  --success: #0a7549;
+  --success-tint: #e2f5ec;
+
+  --font-ui: 'Anek Latin', 'Anek Bangla', system-ui, sans-serif;
+
+  --overlay-shadow: 0 8px 24px rgb(20 23 63 / 0.16);
+  --action-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 2px 0 var(--action-edge);
+  --action-shadow-pressed: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 0 0 var(--action-edge);
+  --scrim: rgb(20 23 63 / 0.48);
 
   --header-height: 80px;
   --ease-state: cubic-bezier(0.22, 1, 0.36, 1);

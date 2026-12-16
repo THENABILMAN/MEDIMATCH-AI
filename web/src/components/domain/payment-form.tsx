@@ -16,7 +16,7 @@ import { Skeleton } from '../ui/skeleton'
 interface PaymentFormProps {
   amount: number
   submitLabel: string
-  /** Where to send the money. MediMatch's own number when left out */
+  /** Where to send the money. Chikitsync's own number when left out */
   payTo?: string
   onSubmit: (payment: PaymentSubmission) => Promise<void>
 }

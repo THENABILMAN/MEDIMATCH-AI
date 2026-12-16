@@ -221,7 +221,7 @@ export default function AdminQueuePage() {
                 selected && 'hidden'
               )}
             >
-              <ul className="max-h-[70dvh] overflow-y-auto rounded-xl border border-border bg-surface">
+              <ul className="max-h-[70dvh] overflow-y-auto rounded-2xl border border-border bg-surface">
                 {items.map((doctor) => (
                   <li key={doctor.id} className="border-b border-border last:border-b-0">
                     <Link
@@ -243,7 +243,7 @@ export default function AdminQueuePage() {
             </nav>
             <section aria-label={t('queue.review')} className={cn('min-w-0 lg:col-span-8', !selected && 'hidden lg:block')}>
               {selected ? (
-                <div className="rounded-xl border border-border bg-surface p-4 md:p-6">
+                <div className="rounded-2xl border border-border bg-surface p-4 md:p-6">
                   <Button
                     variant="link"
                     size="inline"

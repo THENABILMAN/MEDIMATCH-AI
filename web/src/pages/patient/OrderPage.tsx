@@ -55,16 +55,15 @@ export default function OrderPage() {
           actions={<Badge tone={orderTone(order.status)}>{t(`medicines.order.status.${order.status}`)}</Badge>}
         />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <section className="rounded-xl border border-border bg-surface p-4 md:p-6 lg:self-start">
-            <h2 className="mb-4 heading-6">{t('medicines.order.progress')}</h2>
+          <section className="lg:self-start">
             <OrderProgress order={order} />
           </section>
           <div className="flex flex-col gap-4">
-            <section className="rounded-xl border border-border bg-surface p-4 md:p-6">
+            <section className="rounded-2xl border border-border bg-surface p-4 md:p-6">
               <h2 className="mb-3 heading-6">{t('medicines.order.medicines')}</h2>
               <OrderItems order={order} />
             </section>
-            <section className="rounded-xl border border-border bg-surface p-4 md:p-6">
+            <section className="rounded-2xl border border-border bg-surface p-4 md:p-6">
               <h2 className="heading-6">{t('medicines.order.deliverTo')}</h2>
               <p className="body-3">{order.recipient_name}</p>
               <p className="body-3 tabular">{order.phone}</p>

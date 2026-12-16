@@ -7,11 +7,13 @@ import { useUploadReport } from '../../api/hooks'
 import { errorMessage } from '../../lib/errors'
 import { formatDate } from '../../lib/format'
 import type { LabReport, MedicalRecord } from '../../types'
+import { Avatar } from '../ui/avatar'
 import { Badge } from '../ui/badge'
 import { Banner } from '../ui/banner'
 import { Button } from '../ui/button'
 import { Field } from '../ui/field'
 import { Input } from '../ui/input'
+import { StitchEdge } from '../ui/stitch'
 import { useToast } from '../ui/toast'
 import { medicineLine } from './record-facts'
 
@@ -39,7 +41,8 @@ export function RecordDocument({ record, recordPath }: { record: MedicalRecord; 
   const place = [doctor.clinic_name, doctor.city].filter(Boolean).join(', ')
 
   return (
-    <article className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 md:p-6 print:border-0 print:p-0">
+    <article className="relative flex flex-col gap-4 rounded-2xl bg-surface p-6 md:p-10 print:p-0">
+      <StitchEdge radius={12} className="print:hidden" />
       {record.replaced_by_id && (
         <Banner tone="warning" className="print:hidden">
           {t('records.replaced')}{' '}
@@ -50,15 +53,18 @@ export function RecordDocument({ record, recordPath }: { record: MedicalRecord; 
       )}
 
       <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div className="min-w-0">
-          <p className="heading-5">{doctor.full_name}</p>
-          {credentials.map((line) => (
-            <p key={line} className="body-6 text-muted">
-              {line}
-            </p>
-          ))}
-          {place && <p className="body-6 text-muted">{place}</p>}
-          {doctor.bmdc_number && <p className="body-6 text-muted">{t('records.bmdc', { number: doctor.bmdc_number })}</p>}
+        <div className="flex min-w-0 gap-4">
+          <Avatar name={doctor.full_name} stitched className="size-16 rounded-2xl heading-5 print:hidden" />
+          <div className="min-w-0">
+            <p className="heading-4">{doctor.full_name}</p>
+            {credentials.map((line) => (
+              <p key={line} className="body-6 text-muted">
+                {line}
+              </p>
+            ))}
+            {place && <p className="body-6 text-muted">{place}</p>}
+            {doctor.bmdc_number && <p className="body-6 text-muted">{t('records.bmdc', { number: doctor.bmdc_number })}</p>}
+          </div>
         </div>
         <dl className="grid shrink-0 grid-cols-[auto_1fr] gap-x-3 gap-y-1 body-6 md:text-right">
           <dt className="text-muted">{t('records.patient')}</dt>
@@ -175,7 +181,7 @@ export function ReportList({ reports, forDoctor = false }: { reports: LabReport[
   }
 
   return (
-    <ul className="rounded-xl border border-border bg-surface">
+    <ul className="rounded-2xl border border-border bg-surface">
       {reports.map((report) => (
         <li key={report.id} className="flex items-center gap-3 border-b border-border p-3 last:border-b-0">
           <FileText aria-hidden className="size-5 shrink-0 text-muted" />
@@ -231,7 +237,7 @@ export function ReportUploader({ recordId }: { recordId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 print:hidden">
+    <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 print:hidden">
       <Field label={t('records.reportNote')} optional={t('common.optional')}>
         {(control) => (
           <Input

@@ -12,7 +12,7 @@ export function experienceText(years: number | null | undefined, t: TFunction, l
   return t('doctor.yearsExperience', { count: years, years: formatNumber(years, language) })
 }
 
-/** A doctor listed from a public directory, whom MediMatch has not verified and who has no online booking. */
+/** A doctor listed from a public directory, whom Chikitsync has not verified and who has no online booking. */
 export function isDirectoryListing(doctor: { listing_source?: string | null }): boolean {
   return doctor.listing_source === 'directory'
 }

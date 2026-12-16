@@ -167,6 +167,34 @@ export class MockBackend {
   }
 
   assistants: AssistantRow[] = []
+  /** The doctor's chamber on a day it is open: one patient with the doctor and one waiting. */
+  startChamber() {
+    this.startQueue(0, 5)
+    const [current] = this.appointments
+    this.appointments.push({
+      ...current,
+      id: 'next-in-line',
+      serial_no: 6,
+      patients_ahead: 1,
+      patient: { id: 'patient-2', full_name: 'Salma Begum', phone: '+8801710000009' },
+    } as Appointment)
+  }
+
+  /** Opens the chamber of the patient's first visit, with this many patients still ahead. */
+  startQueue(ahead: number, serial = 7) {
+    const opened = Date.now() - 60 * 60 * 1000
+    Object.assign(this.appointments[0], {
+      serial_no: serial,
+      now_serving: serial - ahead,
+      patients_ahead: ahead,
+      chamber_status: 'in_chamber',
+      delay_minutes: 10,
+      session_start: new Date(opened).toISOString(),
+      visit_date: new Date(opened + 6 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      start_time: new Date(Date.now() + ahead * 10 * 60 * 1000).toISOString(),
+    })
+  }
+
   board: Omit<DayBoard, 'day'> = {
     doctor_id: 'd0',
     sits: true,
@@ -650,7 +678,7 @@ export class MockBackend {
 
     this.turn += 1
     if (this.turn === 1) {
-      return { conversation_id: 'conv-1', assistant_reply: 'How long have you been experiencing these symptoms (e.g. hours, days, weeks)?', current_step: 'ask_followup', safety_status: 'safe', is_emergency: false, recommendations: [], followup_field: 'duration', chips: this.chips }
+      return { conversation_id: 'conv-1', assistant_reply: 'How long have you been experiencing these symptoms (e.g. hours, days, weeks)?', current_step: 'ask_followup', safety_status: 'safe', is_emergency: false, recommendations: [], followup_field: 'duration', chips: this.chips, notes: { findings: ['headache', 'dizziness'], city: null, likely: null } }
     }
     const [first, second] = this.doctors
     const recommendations = [first, second].map((item, index) => ({
@@ -667,6 +695,7 @@ export class MockBackend {
       safety_status: 'safe',
       is_emergency: false,
       recommendations,
+      notes: { findings: ['headache', 'dizziness', 'for 2 to 3 days'], city: 'Dhaka', likely: 'Migraine' },
     }
   }
 }

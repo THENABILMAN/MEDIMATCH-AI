@@ -6,12 +6,12 @@ import {
   AppointmentPanel,
   appointmentTab,
   AppointmentsSkeleton,
-  patientsAhead,
   type AppointmentTab,
 } from '../../components/domain/appointment-list'
 import { AppointmentRow } from '../../components/domain/appointment-row'
 import { ChamberStatusLine } from '../../components/domain/chamber-status'
 import { PaymentStatusLine } from '../../components/domain/payment-status'
+import { VisitStage } from '../../components/domain/visit-stage'
 import { PageHeader } from '../../components/layout/page-header'
 import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/dialog'
@@ -31,20 +31,6 @@ const TABS: AppointmentTab[] = ['upcoming', 'past', 'cancelled']
 function chamberOpened(appointment: Appointment, now: number): boolean {
   const opens = appointment.session_start ?? appointment.start_time
   return Boolean(opens) && new Date(opens ?? '').getTime() <= now
-}
-
-/** On the day: which serial the doctor is on, and how many are ahead. */
-function NowServing({ appointment }: { appointment: Appointment }) {
-  const { t } = useTranslation()
-  const ahead = patientsAhead(appointment)
-  if (ahead === null || appointment.status !== 'booked') return null
-  return (
-    <p className="mb-1 body-5 text-primary-hover" aria-live="polite">
-      {ahead === 0
-        ? t('appointments.yourTurnNow', { serial: appointment.now_serving })
-        : t('appointments.nowServing', { serial: appointment.now_serving, count: ahead })}
-    </p>
-  )
 }
 
 export default function MyAppointmentsPage() {
@@ -88,6 +74,37 @@ export default function MyAppointmentsPage() {
     }
   }
 
+  // The next visit gets the stage, and the rest are a list
+  const staged = tab === 'upcoming' && visible[0]?.serial_no ? visible[0] : undefined
+  const listed = staged ? visible.slice(1) : visible
+
+  function actionsFor(appointment: Appointment) {
+    return (
+      <>
+        {appointment.status === 'pending_payment' && !appointment.payment && (
+          <Button asChild size="sm">
+            <Link to={`/appointments/${appointment.id}/pay`}>{t('payment.payDeposit')}</Link>
+          </Button>
+        )}
+        {appointment.doctor?.has_desk && ['booked', 'pending_payment'].includes(appointment.status) && (
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={openThread.isPending && openThread.variables === appointment.doctor_id}
+            onClick={() => void messageChamber(appointment)}
+          >
+            {t('desk.messageChamber')}
+          </Button>
+        )}
+        {appointment.payment?.status !== 'pending' && !chamberOpened(appointment, now) && (
+          <Button variant="secondary" size="sm" onClick={() => setCancelling(appointment)}>
+            {t('appointments.cancel')}
+          </Button>
+        )}
+      </>
+    )
+  }
+
   return (
     <div className="page-gutter py-6 md:py-8">
       <PageHeader title={t('appointments.title')} />
@@ -114,52 +131,38 @@ export default function MyAppointmentsPage() {
             }
           />
         ) : (
-          <AppointmentPanel>
-            {visible.map((appointment, index) => (
-              <AppointmentRow
-                key={appointment.id}
-                featured={tab === 'upcoming' && index === 0}
-                appointment={appointment}
-                title={appointment.doctor?.full_name ?? t('appointments.unknownDoctor')}
-                detail={[appointment.doctor?.specialties.join(', '), appointment.doctor?.clinic_name, appointment.doctor?.city]
-                  .filter(Boolean)
-                  .join(' · ')}
-                note={
-                  <>
-                    <ChamberStatusLine appointment={appointment} />
-                    <NowServing appointment={appointment} />
-                    <PaymentStatusLine appointment={appointment} />
-                  </>
-                }
-                actions={
-                  tab === 'upcoming' ? (
-                    <>
-                      {appointment.status === 'pending_payment' && !appointment.payment && (
-                        <Button asChild size="sm">
-                          <Link to={`/appointments/${appointment.id}/pay`}>{t('payment.payDeposit')}</Link>
-                        </Button>
-                      )}
-                      {appointment.doctor?.has_desk && ['booked', 'pending_payment'].includes(appointment.status) && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          loading={openThread.isPending && openThread.variables === appointment.doctor_id}
-                          onClick={() => void messageChamber(appointment)}
-                        >
-                          {t('desk.messageChamber')}
-                        </Button>
-                      )}
-                      {appointment.payment?.status !== 'pending' && !chamberOpened(appointment, now) && (
-                        <Button variant="secondary" size="sm" onClick={() => setCancelling(appointment)}>
-                          {t('appointments.cancel')}
-                        </Button>
-                      )}
-                    </>
-                  ) : undefined
-                }
-              />
-            ))}
-          </AppointmentPanel>
+          <div className="flex flex-col gap-6">
+            {staged && (
+              <ul>
+                <VisitStage appointment={staged} actions={actionsFor(staged)} />
+              </ul>
+            )}
+            {listed.length > 0 && (
+              <AppointmentPanel>
+                {listed.map((appointment) => (
+                  <AppointmentRow
+                    key={appointment.id}
+                    appointment={appointment}
+                    title={appointment.doctor?.full_name ?? t('appointments.unknownDoctor')}
+                    detail={[
+                      appointment.doctor?.specialties.join(', '),
+                      appointment.doctor?.clinic_name,
+                      appointment.doctor?.city,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    note={
+                      <>
+                        <ChamberStatusLine appointment={appointment} />
+                        <PaymentStatusLine appointment={appointment} />
+                      </>
+                    }
+                    actions={tab === 'upcoming' ? actionsFor(appointment) : undefined}
+                  />
+                ))}
+              </AppointmentPanel>
+            )}
+          </div>
         )}
       </Tabs>
 

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { usePatients } from '../../api/hooks'
 import { PageHeader } from '../../components/layout/page-header'
+import { Avatar } from '../../components/ui/avatar'
 import { Badge } from '../../components/ui/badge'
 import { EmptyState } from '../../components/ui/empty-state'
 import { Input } from '../../components/ui/input'
@@ -33,12 +34,12 @@ export default function PatientsPage() {
   } else if (patients.isError) {
     body = <ErrorState error={patients.error} onRetry={() => void patients.refetch()} />
   } else if (patients.data.length === 0) {
-    body = <EmptyState illustration="calendar" title={t('myPatients.emptyTitle')} description={t('myPatients.emptyBody')} />
+    body = <EmptyState illustration="person" title={t('myPatients.emptyTitle')} description={t('myPatients.emptyBody')} />
   } else if (visible.length === 0) {
     body = <EmptyState illustration="search" title={t('myPatients.noMatchTitle')} description={t('myPatients.noMatchBody')} />
   } else {
     body = (
-      <ul className="rounded-xl border border-border bg-surface">
+      <ul className="rounded-2xl border border-border bg-surface">
         {visible.map((patient) => {
           const facts = [
             t('myPatients.visitCount', { count: patient.visits }),
@@ -47,7 +48,8 @@ export default function PatientsPage() {
           ].filter(Boolean)
           return (
             <li key={patient.id} className="border-b border-border last:border-b-0">
-              <Link to={`/doctor/patients/${patient.id}`} className="flex items-center gap-3 p-4 transition-colors hover:bg-canvas">
+              <Link to={`/doctor/patients/${patient.id}`} className="flex items-center gap-4 p-4 transition-colors hover:bg-canvas">
+                <Avatar name={patient.full_name} stitched className="size-12" />
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="body-1">{patient.full_name}</span>

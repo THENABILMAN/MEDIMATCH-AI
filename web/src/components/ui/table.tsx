@@ -11,7 +11,7 @@ interface TableProps extends ComponentProps<'table'> {
 export function Table({ caption, scrollLabel, className, children, ...props }: TableProps) {
   return (
     <div
-      className="max-h-[70dvh] overflow-auto rounded-xl border border-border bg-surface"
+      className="max-h-[70dvh] overflow-auto rounded-2xl border border-border bg-surface"
       tabIndex={0}
       role="region"
       aria-label={scrollLabel ?? caption}
