@@ -4,6 +4,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import { useMyPharmacy, useSavePharmacy } from '../../api/pharmacy-hooks'
+import { PharmacyCoupons } from '../../components/domain/pharmacy-coupons'
 import { PageHeader } from '../../components/layout/page-header'
 import { Button } from '../../components/ui/button'
 import { Switch } from '../../components/ui/choice'
@@ -18,6 +19,7 @@ import type { Pharmacy } from '../../types'
 interface Values {
   is_open: boolean
   delivery_fee: string
+  delivery_fee_outside: string
   address: string
   phone: string
   payment_number: string
@@ -32,6 +34,10 @@ function SettingsForm({ pharmacy }: { pharmacy: Pharmacy }) {
       z.object({
         is_open: z.boolean(),
         delivery_fee: z
+          .string()
+          .trim()
+          .refine((text) => /^\d{1,4}$/.test(text) && Number(text) <= 5000, t('pharmacy.deliveryFeeError')),
+        delivery_fee_outside: z
           .string()
           .trim()
           .refine((text) => /^\d{1,4}$/.test(text) && Number(text) <= 5000, t('pharmacy.deliveryFeeError')),
@@ -55,15 +61,20 @@ function SettingsForm({ pharmacy }: { pharmacy: Pharmacy }) {
     defaultValues: {
       is_open: pharmacy.is_open,
       delivery_fee: String(pharmacy.delivery_fee_bdt),
+      delivery_fee_outside: String(pharmacy.delivery_fee_outside_bdt),
       address: pharmacy.address ?? '',
       phone: pharmacy.phone ?? '',
       payment_number: pharmacy.payment_number ?? '',
     },
   })
 
-  async function submit({ delivery_fee, ...values }: Values) {
+  async function submit({ delivery_fee, delivery_fee_outside, ...values }: Values) {
     try {
-      await save.mutateAsync({ ...values, delivery_fee_bdt: Number(delivery_fee) })
+      await save.mutateAsync({
+        ...values,
+        delivery_fee_bdt: Number(delivery_fee),
+        delivery_fee_outside_bdt: Number(delivery_fee_outside),
+      })
       toast(t('pharmacy.saved'))
     } catch (error) {
       toast(errorMessage(error, t), 'error')
@@ -85,6 +96,9 @@ function SettingsForm({ pharmacy }: { pharmacy: Pharmacy }) {
       />
       <Field label={t('pharmacy.deliveryFee')} error={errors.delivery_fee?.message}>
         {(field) => <Input {...field} inputMode="numeric" className="tabular" {...register('delivery_fee')} />}
+      </Field>
+      <Field label={t('pharmacy.deliveryFeeOutside')} error={errors.delivery_fee_outside?.message}>
+        {(field) => <Input {...field} inputMode="numeric" className="tabular" {...register('delivery_fee_outside')} />}
       </Field>
       <Field label={t('pharmacy.address')} optional={t('common.optional')} error={errors.address?.message}>
         {(field) => <Input {...field} maxLength={300} {...register('address')} />}
@@ -118,7 +132,10 @@ export default function PharmacySettingsPage() {
       ) : pharmacy.isError ? (
         <ErrorState error={pharmacy.error} onRetry={() => void pharmacy.refetch()} />
       ) : (
-        <SettingsForm pharmacy={pharmacy.data} />
+        <div className="flex flex-col gap-6">
+          <SettingsForm pharmacy={pharmacy.data} />
+          <PharmacyCoupons />
+        </div>
       )}
     </div>
   )

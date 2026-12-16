@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api.dart';
 import '../api/models.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/medicines.dart';
 import '../widgets/pay_fields.dart';
+import '../widgets/places.dart';
 import 'order_screen.dart';
 
 /// Where the medicines go and how they are paid for.
@@ -21,10 +23,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _area = TextEditingController();
   final _address = TextEditingController();
   final _note = TextEditingController();
+  final _coupon = TextEditingController();
   final _payment = PayDetails();
   late Cart _cart = widget.cart;
+  List<DeliveryRegion>? _regions;
+  String _region = '';
+  String _district = '';
+  CouponOffer? _offer;
+  String? _couponProblem;
+  bool _checking = false;
+  bool _monthly = false;
   bool _payNow = false;
   bool _busy = false;
 
@@ -36,7 +47,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   @override
   void dispose() {
-    for (final field in [_name, _phone, _address, _note]) {
+    for (final field in [_name, _phone, _area, _address, _note, _coupon]) {
       field.dispose();
     }
     _payment.dispose();
@@ -54,6 +65,61 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
+  int get _off => _offer?.off(_cart.subtotal) ?? 0;
+  int? get _delivery => _cart.pharmacy?.feeTo(_region);
+  int get _total => _cart.subtotal - _off + (_delivery ?? 0);
+
+  Map<String, List<String>> get _districts =>
+      _regions?.where((region) => region.name == _region).firstOrNull?.districts ?? const {};
+  List<String> get _areas => _districts[_district] ?? const [];
+
+  Future<List<String>?> _regionNames() async {
+    try {
+      _regions ??= await Api.instance.deliveryAreas();
+      return [for (final region in _regions!) region.name];
+    } on ApiError catch (error) {
+      if (mounted) showMessage(context, error.message);
+      return null;
+    }
+  }
+
+  Future<List<String>?> _districtNames() async {
+    if (_region.isEmpty) {
+      showMessage(context, 'Choose a region first.');
+      return null;
+    }
+    return _districts.keys.toList();
+  }
+
+  void _chooseRegion(String region) => setState(() {
+        _region = region;
+        // Dhaka City has only one, so it is chosen already
+        _district = _districts.length == 1 ? _districts.keys.single : '';
+        _area.clear();
+      });
+
+  Future<void> _applyCoupon() async {
+    final code = _coupon.text.trim();
+    if (!RegExp(r'^[A-Za-z0-9]{3,20}$').hasMatch(code)) {
+      setState(() => _couponProblem = 'Enter the code as it was given to you.');
+      return;
+    }
+    setState(() => _checking = true);
+    try {
+      final offer = await Api.instance.checkCoupon(code);
+      if (!mounted) return;
+      _coupon.clear();
+      setState(() {
+        _offer = offer;
+        _couponProblem = null;
+      });
+    } on ApiError catch (error) {
+      if (mounted) setState(() => _couponProblem = error.message);
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
   Future<void> _order() async {
     if (!_form.currentState!.validate()) {
       showMessage(context, 'Check the details marked in red.');
@@ -64,9 +130,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final order = await Api.instance.placeOrder(
         name: _name.text.trim(),
         phone: _phone.text.trim(),
+        region: _region,
+        district: _district,
+        area: _area.text.trim(),
         address: _address.text.trim(),
         note: _note.text.trim(),
-        expectedTotal: _cart.total,
+        monthly: _monthly,
+        couponCode: _off > 0 ? _offer?.code : null,
+        expectedTotal: _total,
         payment: _payNow && _cart.pharmacy?.paymentNumber != null
             ? (
                 method: _payment.method,
@@ -105,9 +176,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final payTo = _cart.pharmacy?.paymentNumber;
-    final total = formatPrice(_cart.total);
+    final total = formatPrice(_total);
     return Scaffold(
-      appBar: AppBar(title: const Text('Delivery details')),
+      appBar: AppBar(title: const Text('Checkout')),
       body: Form(
         key: _form,
         // A column, so fields out of view are still built and checked
@@ -136,6 +207,39 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   isMobileNumber(value) ? null : 'Enter an 11 digit mobile number, such as 01712345678.',
             ),
             const SizedBox(height: 12),
+            PlaceField(
+              label: 'Region',
+              value: _region,
+              options: _regionNames,
+              onChanged: _chooseRegion,
+              error: 'Choose a region.',
+            ),
+            const SizedBox(height: 12),
+            PlaceField(
+              label: 'City or district',
+              value: _district,
+              options: _districtNames,
+              onChanged: (district) => setState(() {
+                _district = district;
+                _area.clear();
+              }),
+              error: 'Choose a city or district.',
+            ),
+            const SizedBox(height: 12),
+            if (_areas.isEmpty)
+              TextFormField(
+                controller: _area,
+                maxLength: 100,
+                decoration: const InputDecoration(labelText: 'Area (optional)', counterText: ''),
+              )
+            else
+              PlaceField(
+                label: 'Area (optional)',
+                value: _area.text,
+                options: () async => _areas,
+                onChanged: (area) => setState(() => _area.text = area),
+              ),
+            const SizedBox(height: 12),
             TextFormField(
               key: const Key('order-address'),
               controller: _address,
@@ -143,8 +247,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               maxLines: 4,
               maxLength: 300,
               decoration: const InputDecoration(
-                labelText: 'Full address',
-                helperText: 'House, road, area and city.',
+                labelText: 'Address',
+                helperText: 'House, road and anything that helps find you.',
                 errorMaxLines: 2,
                 counterText: '',
               ),
@@ -181,8 +285,25 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   ]),
                 ),
               ),
-            if (_payNow && payTo != null) PayFields(details: _payment, amount: total, payTo: payTo),
+            if (_payNow && payTo != null)
+              // The amount to send is not known until the region is
+              if (_delivery == null)
+                const Text('Choose a region first, so you know how much to send.')
+              else
+                PayFields(details: _payment, amount: total, payTo: payTo),
             const SizedBox(height: 16),
+            Panel(title: 'Have a coupon?', children: [_couponBox()]),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: CheckboxListTile(
+                value: _monthly,
+                onChanged: (monthly) => setState(() => _monthly = monthly ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('I want to buy these every month'),
+                subtitle: const Text('We remind you here after 30 days. Nothing is ordered without you.'),
+              ),
+            ),
+            const SizedBox(height: 12),
             Panel(title: 'Your order', receipt: true, children: [
               for (final item in _cart.items)
                 Padding(
@@ -193,16 +314,51 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   ]),
                 ),
               const Divider(height: 20),
-              Totals(subtotal: _cart.subtotal, delivery: _cart.deliveryFee, total: _cart.total),
+              Totals(subtotal: _cart.subtotal, discount: _off, delivery: _delivery, total: _total),
             ]),
             FilledButton(
               onPressed: _busy ? null : _order,
-              child: Text(_busy ? 'Sending…' : 'Place order, $total'),
+              child: Text(_busy ? 'Sending…' : _delivery == null ? 'Place order' : 'Place order, $total'),
             ),
             const DemoNotice(),
           ]),
         ),
       ),
     );
+  }
+
+  Widget _couponBox() {
+    final offer = _offer;
+    if (offer == null) {
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: TextField(
+            key: const Key('coupon'),
+            controller: _coupon,
+            maxLength: 20,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: 'Coupon code',
+              errorText: _couponProblem,
+              errorMaxLines: 3,
+              counterText: '',
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        OutlinedButton(onPressed: _checking ? null : _applyCoupon, child: const Text('Apply')),
+      ]);
+    }
+    return Row(children: [
+      Expanded(
+        child: Text(
+          _off > 0
+              ? '${offer.code} takes ${offer.percentOff}% off your medicines.'
+              : 'This coupon needs medicines worth at least ${formatPrice(offer.minSubtotal)}.',
+          style: const TextStyle(color: Palette.muted),
+        ),
+      ),
+      TextButton(onPressed: () => setState(() => _offer = null), child: const Text('Remove')),
+    ]);
   }
 }

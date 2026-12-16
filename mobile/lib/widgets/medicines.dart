@@ -327,30 +327,34 @@ class OrderItems extends StatelessWidget {
           ]),
           const Divider(height: 20),
         ],
-        Totals(subtotal: order.subtotal, delivery: order.deliveryFee, total: order.total),
+        Totals(subtotal: order.subtotal, discount: order.discount, delivery: order.deliveryFee, total: order.total),
       ]);
 }
 
 class Totals extends StatelessWidget {
-  const Totals({super.key, required this.subtotal, required this.delivery, required this.total});
+  const Totals({super.key, required this.subtotal, this.discount = 0, required this.delivery, required this.total});
 
   final int subtotal;
-  final int delivery;
+  final int discount;
+
+  /// Null until a region is chosen
+  final int? delivery;
   final int total;
 
   @override
   Widget build(BuildContext context) {
-    Widget line(String label, int amount, [TextStyle? style]) => Padding(
+    Widget line(String label, String amount, [TextStyle? style]) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(label, style: style ?? const TextStyle(color: Palette.muted)),
-            Text(formatPrice(amount), style: style),
+          child: Row(children: [
+            Expanded(child: Text(label, style: style ?? const TextStyle(color: Palette.muted))),
+            Text(amount, style: style),
           ]),
         );
     return Column(children: [
-      line('Medicines', subtotal),
-      line('Home delivery', delivery),
-      line('Total', total, const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+      line('Medicines', formatPrice(subtotal)),
+      if (discount > 0) line('Coupon discount', '-${formatPrice(discount)}'),
+      line('Home delivery', delivery == null ? 'Choose a region' : formatPrice(delivery!)),
+      line('Total', formatPrice(total), const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
     ]);
   }
 }

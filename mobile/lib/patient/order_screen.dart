@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/medicines.dart';
 import '../widgets/stages.dart';
+import 'cart_screen.dart';
 
 /// One order as the patient follows it. It refreshes on its own as the pharmacy moves it on.
 class OrderScreen extends StatefulWidget {
@@ -46,6 +47,25 @@ class _OrderScreenState extends State<OrderScreen> {
     await reload();
   }
 
+  Future<void> _repeat(MedicineOrder order) async {
+    try {
+      await Api.instance.repeatOrder(order.id);
+      if (mounted) await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CartScreen()));
+    } on ApiError catch (error) {
+      if (mounted) showMessage(context, error.message);
+    }
+  }
+
+  Future<void> _stopMonthly(MedicineOrder order, Future<void> Function() reload) async {
+    try {
+      await Api.instance.stopMonthly(order.id);
+      if (mounted) showMessage(context, 'Monthly reminder stopped');
+    } on ApiError catch (error) {
+      if (mounted) showMessage(context, error.message);
+    }
+    await reload();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Your order')),
@@ -68,7 +88,17 @@ class _OrderScreenState extends State<OrderScreen> {
                 Text([methodNames[order.paymentMethod], order.transactionId].nonNulls.join(' · '),
                     style: const TextStyle(color: Palette.muted)),
               ]),
+              if (order.monthly)
+                Panel(title: 'Every month', children: [
+                  const Text('You buy these every month. We remind you here after 30 days.'),
+                  TextButton(onPressed: () => _stopMonthly(order, reload), child: const Text('Stop reminding me')),
+                ]),
               Wrap(spacing: 8, runSpacing: 8, children: [
+                OutlinedButton.icon(
+                  onPressed: () => _repeat(order),
+                  icon: const Icon(Icons.replay),
+                  label: const Text('Buy again'),
+                ),
                 if ((order.pharmacy.phone ?? '').isNotEmpty)
                   OutlinedButton.icon(
                     onPressed: () => launchUrl(Uri(scheme: 'tel', path: order.pharmacy.phone)),

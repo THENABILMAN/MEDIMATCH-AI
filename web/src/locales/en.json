@@ -1312,7 +1312,18 @@
         "check": "Please choose",
         "none": "Not found"
       },
-      "checkHint": "The name, strength or form is not an exact match. Choose the one on your prescription.",
+      "checkHint": "We are not sure enough to recommend one. Choose the one on your prescription, or ask your pharmacist.",
+      "suggestedHint": "We put our recommendation first. Compare it with your prescription, then choose.",
+      "suggestion": {
+        "exact": "Recommended",
+        "same": "Recommended",
+        "closest": "Closest match"
+      },
+      "suggestionWhy": {
+        "exact": "Exactly what is prescribed",
+        "same": "Same medicine and strength, lowest price",
+        "closest": "Closest to what we read. Check your prescription"
+      },
       "noneHint": "{{pharmacy}} has nothing with this name. Search for it below in case it was read wrong.",
       "leaveOut": "Leave this out",
       "quantity": "How many",
@@ -1341,11 +1352,9 @@
     "more": "One more {{name}}",
     "quantityOf": "Quantity of {{name}}",
     "cart": {
-      "title": "Your cart",
       "lead": "From {{pharmacy}}. Change anything before you order.",
       "emptyTitle": "Your cart is empty",
       "emptyBody": "Add a prescription photo and its medicines will be ready for you to check.",
-      "remove": "Remove",
       "removeNamed": "Remove {{name}}",
       "otherBrands": "Other brands",
       "otherBrandsNamed": "Other brands of {{name}}",
@@ -1361,21 +1370,18 @@
       "closed": "{{pharmacy}} is not taking orders right now.",
       "subtotal": "Medicines",
       "delivery": "Home delivery",
-      "total": "Total",
-      "checkout": "Continue to delivery"
+      "total": "Total"
     },
     "checkout": {
-      "title": "Delivery details",
-      "lead": "{{pharmacy}} will bring your medicines to this address.",
+      "title": "Checkout",
       "name": "Who will receive it",
       "nameError": "Enter a name.",
       "phone": "Phone number",
-      "phoneHint": "The delivery person will call this number.",
       "phoneError": "Enter an 11 digit mobile number, such as 01712345678.",
-      "address": "Full address",
-      "addressHint": "House, road, area and city.",
+      "address": "Address",
+      "addressHint": "House, road and anything that helps find you.",
       "addressError": "Enter the full address, so the delivery can find you.",
-      "note": "Note for the pharmacy",
+      "note": "Note",
       "payment": "How will you pay",
       "cash": "Cash on delivery",
       "cashHint": "Pay when the medicines arrive.",
@@ -1384,7 +1390,24 @@
       "place": "Place order, {{total}}",
       "placed": "Order sent to {{pharmacy}}",
       "summary": "Your order",
-      "edit": "Change the cart"
+      "shipping": "Delivery details",
+      "orderSummary": "Order summary",
+      "region": "Region",
+      "regionError": "Choose a region.",
+      "district": "City or district",
+      "districtError": "Choose a city or district.",
+      "area": "Area",
+      "regionFirst": "Choose a region first.",
+      "noPlace": "Nothing matches.",
+      "clearPlace": "Clear",
+      "chooseRegion": "Choose a region",
+      "noteHint": "Anything the pharmacy should know",
+      "prescription": "Prescription",
+      "prescriptionAdded": "Your prescription goes with this order.",
+      "prescriptionSelect": "Select prescription",
+      "prescriptionAnother": "Add another prescription",
+      "payAfterRegion": "Choose a region first, so you know how much to send.",
+      "placeFirst": "Place order"
     },
     "order": {
       "number": "Order {{number}}",
@@ -1434,6 +1457,32 @@
       "cancelPaidBody": "The pharmacy will stop preparing it and send your money back.",
       "cancelled": "Order cancelled",
       "keep": "Keep order"
+    },
+    "table": {
+      "product": "Medicine",
+      "price": "Price",
+      "quantity": "Quantity",
+      "amount": "Amount"
+    },
+    "coupon": {
+      "title": "Have a coupon?",
+      "code": "Coupon code",
+      "apply": "Apply",
+      "invalid": "Enter the code as it was given to you.",
+      "applied": "{{code}} takes {{percent}}% off your medicines.",
+      "needsMore": "This coupon needs medicines worth at least {{amount}}.",
+      "remove": "Remove coupon",
+      "discount": "Coupon discount"
+    },
+    "monthly": {
+      "label": "I want to buy these every month",
+      "hint": "We remind you here after 30 days. Nothing is ordered without you.",
+      "on": "You buy these every month. We remind you here after 30 days.",
+      "due": "Time to buy your monthly medicines",
+      "dueBody": "{{number}} was a month ago. Put the same medicines in your cart and check them before you order.",
+      "again": "Buy again",
+      "stop": "Stop reminding me",
+      "stopped": "Monthly reminder stopped"
     }
   },
   "pharmacy": {
@@ -1524,12 +1573,34 @@
     "settingsLead": "Patients see these details when they order.",
     "isOpen": "Taking orders",
     "isOpenHint": "Turn this off when you are closed. Orders already sent stay.",
-    "deliveryFee": "Delivery fee in taka",
+    "deliveryFee": "Delivery inside Dhaka City, in taka",
     "deliveryFeeError": "Enter a whole number from 0 to 5000.",
     "address": "Address",
     "phone": "Phone",
     "paymentNumber": "bKash and Nagad number",
-    "paymentNumberHint": "Leave this empty to take cash on delivery only."
+    "paymentNumberHint": "Leave this empty to take cash on delivery only.",
+    "deliveryFeeOutside": "Delivery outside Dhaka City, in taka",
+    "monthly": "Buys this every month",
+    "coupons": {
+      "title": "Coupons",
+      "lead": "Patients type the code at checkout to pay less for their medicines.",
+      "code": "Code",
+      "codeError": "Use 3 to 20 letters and numbers.",
+      "percent": "Percent off",
+      "percentError": "Enter a whole number from 1 to 90.",
+      "minimum": "Smallest order in taka",
+      "minimumError": "Enter a whole number.",
+      "lastDay": "Last day",
+      "add": "Add coupon",
+      "added": "Coupon added",
+      "remove": "Remove",
+      "removeNamed": "Remove {{code}}",
+      "removed": "Coupon removed",
+      "none": "No coupons yet.",
+      "off": "{{percent}}% off",
+      "from": "orders from {{amount}}",
+      "until": "until {{date}}"
+    }
   },
   "adminPharmacies": {
     "title": "Pharmacies",

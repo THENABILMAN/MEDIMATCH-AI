@@ -36,7 +36,7 @@ describe('checking what was read from a prescription', () => {
     vi.restoreAllMocks()
     vi.spyOn(api.medicines, 'prescriptionUrl').mockResolvedValue({ url: 'about:blank' })
     vi.spyOn(api.medicines, 'cart').mockResolvedValue({
-      pharmacy: null, items: [], subtotal_bdt: 0, delivery_fee_bdt: 0, total_bdt: 0, has_prescription: false,
+      pharmacy: null, items: [], subtotal_bdt: 0, has_prescription: false,
     })
   })
 
@@ -51,6 +51,20 @@ describe('checking what was read from a prescription', () => {
     expect(await screen.findByRole('radio', { name: /Napa 500 mg/ })).not.toBeChecked()
     expect(screen.getByText('1 medicine still needs your choice.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Choose a medicine to add' })).toBeDisabled()
+  })
+
+  it('recommends one option and says why, without choosing it', async () => {
+    const ace = { ...napa, id: 'm2', name: 'Ace' }
+    show([line({ match: 'check', suggestion: 'same', options: [napa, ace] })])
+    const recommended = await screen.findByRole('radio', { name: /Napa 500 mg.*Recommended.*lowest price/ })
+    expect(recommended).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: /Ace 500 mg/ })).not.toHaveAccessibleName(/Recommended/)
+  })
+
+  it('says so when nothing is clear enough to recommend', async () => {
+    show([line({ match: 'check', suggestion: null })])
+    expect(await screen.findByText(/not sure enough to recommend one/)).toBeInTheDocument()
+    expect(screen.queryByText('Recommended')).not.toBeInTheDocument()
   })
 
   it('does not choose a medicine that is out of stock', async () => {

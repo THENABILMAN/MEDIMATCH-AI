@@ -25,9 +25,7 @@ def get_cart(patient_id: str, db: SyncPostgrestClient) -> Cart:
         or []
     )
     if not rows:
-        return Cart(
-            items=[], subtotal_bdt=0, delivery_fee_bdt=0, total_bdt=0, has_prescription=False
-        )
+        return Cart(items=[], subtotal_bdt=0, has_prescription=False)
     items, total = [], Decimal(0)
     for row in rows:
         line = Decimal(str(row["pharmacy_medicines"]["price_bdt"])) * row["quantity"]
@@ -48,8 +46,6 @@ def get_cart(patient_id: str, db: SyncPostgrestClient) -> Cart:
         pharmacy=pharmacy,
         items=items,
         subtotal_bdt=subtotal,
-        delivery_fee_bdt=pharmacy.delivery_fee_bdt,
-        total_bdt=subtotal + pharmacy.delivery_fee_bdt,
         has_prescription=any(i.prescription_id or i.record_id for i in items),
     )
 

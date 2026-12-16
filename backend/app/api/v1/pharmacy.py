@@ -22,6 +22,11 @@ from app.schemas.pharmacy import (
     Cart,
     CartAddMany,
     CartChange,
+    Coupon,
+    CouponCheck,
+    CouponCreate,
+    CouponOffer,
+    DeliveryRegion,
     FileLink,
     MedicinePage,
     MedicineUpdate,
@@ -40,7 +45,14 @@ from app.schemas.pharmacy import (
     ReadLine,
 )
 from app.schemas.profile import UserMeResponse
-from app.services import cart_service, order_service, pharmacy_service, prescription_service
+from app.services import (
+    cart_service,
+    coupon_service,
+    delivery_areas,
+    order_service,
+    pharmacy_service,
+    prescription_service,
+)
 
 prescriptions_router = APIRouter(prefix="/prescriptions", tags=["Medicines"])
 cart_router = APIRouter(prefix="/cart", tags=["Medicines"])
@@ -131,6 +143,15 @@ def search_medicines(
 
 
 @catalogue_router.get(
+    "/delivery-areas",
+    response_model=list[DeliveryRegion],
+    summary="Regions, districts and areas an order can go to",
+)
+def list_delivery_areas(_: UserMeResponse = Depends(require_patient)) -> list[DeliveryRegion]:
+    return delivery_areas.regions()
+
+
+@catalogue_router.get(
     "/{medicine_id}/alternatives",
     response_model=list[PharmacyMedicine],
     summary="Other brands with the same generic, strength and form",
@@ -181,6 +202,20 @@ def remove_cart_item(
     return cart_service.remove(current_user.id, medicine_id, db)
 
 
+@cart_router.post(
+    "/coupon",
+    response_model=CouponOffer,
+    summary="Check a coupon code against your cart",
+    dependencies=[Depends(limit_by_user("coupon", "RATE_LIMIT_COUPON"))],
+)
+def check_coupon(
+    payload: CouponCheck,
+    current_user: UserMeResponse = Depends(require_patient),
+    db: SyncPostgrestClient = Depends(get_user_db),
+) -> CouponOffer:
+    return coupon_service.check(current_user.id, payload.code, db)
+
+
 @orders_router.post(
     "",
     response_model=Order,
@@ -222,6 +257,28 @@ def cancel_order(
     db: SyncPostgrestClient = Depends(get_user_db),
 ) -> Order:
     return order_service.cancel(current_user.id, order_id, payload.reason, db)
+
+
+@orders_router.post(
+    "/{order_id}/repeat", response_model=Cart, summary="Put an earlier order back in your cart"
+)
+def repeat_order(
+    order_id: UuidStr,
+    current_user: UserMeResponse = Depends(require_patient),
+    db: SyncPostgrestClient = Depends(get_user_db),
+) -> Cart:
+    return order_service.repeat(current_user.id, order_id, db)
+
+
+@orders_router.post(
+    "/{order_id}/stop-monthly", response_model=Order, summary="Stop the monthly reminder"
+)
+def stop_monthly(
+    order_id: UuidStr,
+    current_user: UserMeResponse = Depends(require_patient),
+    db: SyncPostgrestClient = Depends(get_user_db),
+) -> Order:
+    return order_service.stop_monthly(current_user.id, order_id, db)
 
 
 # ------------------------------------------------------------------------------
@@ -293,6 +350,30 @@ def step_order(
     current_user: UserMeResponse = Depends(require_pharmacy),
 ) -> PharmacyOrder:
     return order_service.step(current_user.id, order_id, action)
+
+
+@router.get("/coupons", response_model=list[Coupon], summary="Your coupon codes")
+def pharmacy_coupons(current_user: UserMeResponse = Depends(require_pharmacy)) -> list[Coupon]:
+    return coupon_service.list_for_pharmacy(current_user.id)
+
+
+@router.post(
+    "/coupons",
+    response_model=list[Coupon],
+    status_code=status.HTTP_201_CREATED,
+    summary="Make a coupon code",
+)
+def create_coupon(
+    payload: CouponCreate, current_user: UserMeResponse = Depends(require_pharmacy)
+) -> list[Coupon]:
+    return coupon_service.create(current_user.id, payload)
+
+
+@router.delete("/coupons/{coupon_id}", response_model=list[Coupon], summary="Remove a coupon")
+def remove_coupon(
+    coupon_id: UuidStr, current_user: UserMeResponse = Depends(require_pharmacy)
+) -> list[Coupon]:
+    return coupon_service.remove(current_user.id, coupon_id)
 
 
 @router.get("/medicines", response_model=MedicinePage, summary="Your medicines and prices")

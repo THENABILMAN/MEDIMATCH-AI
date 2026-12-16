@@ -76,6 +76,15 @@ class _MedicinesScreenState extends State<MedicinesScreen> {
     if (mounted) await _load();
   }
 
+  Future<void> _repeat(MedicineOrder order) async {
+    try {
+      await Api.instance.repeatOrder(order.id);
+      if (mounted) await _open(const CartScreen());
+    } on ApiError catch (error) {
+      if (mounted) showMessage(context, error.message);
+    }
+  }
+
   Future<void> _send(ImageSource source) async {
     final XFile? photo;
     try {
@@ -118,6 +127,13 @@ class _MedicinesScreenState extends State<MedicinesScreen> {
         body: RefreshIndicator(
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+            for (final order in (_orders ?? <MedicineOrder>[]).where((order) => order.repeatDue).take(1))
+              Panel(title: 'Time to buy your monthly medicines', children: [
+                Text('Order ${order.number} was a month ago. Put the same medicines in your cart and check them '
+                    'before you order.'),
+                const SizedBox(height: 8),
+                FilledButton(onPressed: () => _repeat(order), child: const Text('Buy again')),
+              ]),
             Masthead(
               title: 'Order from a prescription',
               body: 'Lay the page flat in good light and fit all of it in the photo. AI reads the medicines on our own '

@@ -1,6 +1,8 @@
 /// Shapes returned by the Chikitsync API. Unknown values stay null, never zero.
 library;
 
+import 'dart:math' show min;
+
 typedef Json = Map<String, dynamic>;
 
 DateTime? _date(Object? value) => value is String ? DateTime.tryParse(value)?.toLocal() : null;
@@ -917,6 +919,7 @@ class Pharmacy {
     required this.name,
     required this.isOpen,
     required this.deliveryFee,
+    required this.deliveryFeeOutside,
     this.address,
     this.phone,
     this.paymentNumber,
@@ -927,6 +930,7 @@ class Pharmacy {
         name: json['name'] as String? ?? 'Pharmacy',
         isOpen: json['is_open'] as bool? ?? false,
         deliveryFee: json['delivery_fee_bdt'] as int? ?? 0,
+        deliveryFeeOutside: json['delivery_fee_outside_bdt'] as int? ?? 0,
         address: json['address'] as String?,
         phone: json['phone'] as String?,
         paymentNumber: json['payment_number'] as String?,
@@ -935,10 +939,56 @@ class Pharmacy {
   final String id;
   final String name;
   final bool isOpen;
+
+  /// Inside Dhaka City
   final int deliveryFee;
+  final int deliveryFeeOutside;
   final String? address;
   final String? phone;
   final String? paymentNumber;
+
+  /// Null until the patient has said where the order goes.
+  int? feeTo(String region) => switch (region) {
+        '' => null,
+        'Dhaka City' => deliveryFee,
+        _ => deliveryFeeOutside,
+      };
+}
+
+/// A coupon the pharmacy gave out, once the server has accepted it.
+class CouponOffer {
+  CouponOffer({required this.code, required this.percentOff, required this.minSubtotal});
+
+  factory CouponOffer.fromJson(Json json) => CouponOffer(
+        code: json['code'] as String? ?? '',
+        percentOff: json['percent_off'] as int? ?? 0,
+        minSubtotal: json['min_subtotal_bdt'] as int? ?? 0,
+      );
+
+  final String code;
+  final int percentOff;
+  final int minSubtotal;
+
+  /// Off the medicines only. The database rounds the same way and refuses an order that differs.
+  int off(int subtotal) =>
+      subtotal < minSubtotal ? 0 : min((subtotal * percentOff + 50) ~/ 100, subtotal - 1);
+}
+
+class DeliveryRegion {
+  DeliveryRegion({required this.name, required this.districts});
+
+  factory DeliveryRegion.fromJson(Json json) => DeliveryRegion(
+        name: json['name'] as String? ?? '',
+        districts: {
+          for (final district in (json['districts'] as List? ?? []).cast<Json>())
+            district['name'] as String: _strings(district['areas']),
+        },
+      );
+
+  final String name;
+
+  /// Each with its areas. With none listed, the patient types one
+  final Map<String, List<String>> districts;
 }
 
 /// A product the pharmacy sells. `Medicine` is what a doctor wrote, this is what can be bought.
@@ -980,13 +1030,14 @@ class PharmacyMedicine {
 
 /// One line read from a prescription, with the products that could be it.
 class ReadLine {
-  ReadLine({required this.title, required this.directions, required this.match, required this.options, this.quantity});
+  ReadLine({required this.title, required this.directions, required this.match, required this.options, this.suggestion, this.quantity});
 
   factory ReadLine.fromJson(Json json) => ReadLine(
         title: _joined([json['form'] as String?, json['name'] as String?, json['strength'] as String?], ' '),
         directions: _joined([json['dose'] as String?, json['duration'] as String?], ' · '),
         match: json['match'] as String? ?? 'none',
         options: (json['options'] as List? ?? []).map((item) => PharmacyMedicine.fromJson(item as Json)).toList(),
+        suggestion: json['suggestion'] as String?,
         quantity: json['quantity'] as int?,
       );
 
@@ -996,6 +1047,9 @@ class ReadLine {
   /// sure is an exact product, check must be chosen by the patient, none has no options
   final String match;
   final List<PharmacyMedicine> options;
+
+  /// Why the first option is recommended: exact, same or closest. Null when none is clearly right
+  final String? suggestion;
 
   /// For the whole course, or null when the dose was not clear
   final int? quantity;
@@ -1031,8 +1085,6 @@ class Cart {
   Cart({
     required this.items,
     required this.subtotal,
-    required this.deliveryFee,
-    required this.total,
     required this.hasPrescription,
     this.pharmacy,
   });
@@ -1041,16 +1093,14 @@ class Cart {
         pharmacy: json['pharmacy'] == null ? null : Pharmacy.fromJson(json['pharmacy'] as Json),
         items: (json['items'] as List? ?? []).map((item) => CartItem.fromJson(item as Json)).toList(),
         subtotal: json['subtotal_bdt'] as int? ?? 0,
-        deliveryFee: json['delivery_fee_bdt'] as int? ?? 0,
-        total: json['total_bdt'] as int? ?? 0,
         hasPrescription: json['has_prescription'] as bool? ?? false,
       );
 
   final Pharmacy? pharmacy;
   final List<CartItem> items;
+
+  /// The medicines alone. Delivery is added once the patient says where
   final int subtotal;
-  final int deliveryFee;
-  final int total;
   final bool hasPrescription;
 }
 
@@ -1120,6 +1170,9 @@ class MedicineOrder {
     required this.subtotal,
     required this.deliveryFee,
     required this.total,
+    required this.discount,
+    required this.monthly,
+    required this.repeatDue,
     required this.paymentMethod,
     required this.paymentStatus,
     required this.placedAt,
@@ -1142,12 +1195,15 @@ class MedicineOrder {
         pharmacy: Pharmacy.fromJson(json['pharmacy'] as Json),
         recipientName: json['recipient_name'] as String? ?? '',
         phone: json['phone'] as String? ?? '',
-        address: json['address'] as String? ?? '',
+        address: json['full_address'] as String? ?? '',
         note: json['note'] as String?,
         items: (json['items'] as List? ?? []).map((item) => OrderItem.fromJson(item as Json)).toList(),
         subtotal: json['subtotal_bdt'] as int? ?? 0,
         deliveryFee: json['delivery_fee_bdt'] as int? ?? 0,
         total: json['total_bdt'] as int? ?? 0,
+        discount: json['discount_bdt'] as int? ?? 0,
+        monthly: json['monthly'] as bool? ?? false,
+        repeatDue: json['repeat_due'] as bool? ?? false,
         paymentMethod: json['payment_method'] as String? ?? 'cash',
         paymentStatus: json['payment_status'] as String? ?? 'on_delivery',
         senderNumber: json['sender_number'] as String?,
@@ -1170,12 +1226,19 @@ class MedicineOrder {
   final Pharmacy pharmacy;
   final String recipientName;
   final String phone;
+
+  /// With its area, district and region
   final String address;
   final String? note;
   final List<OrderItem> items;
   final int subtotal;
   final int deliveryFee;
   final int total;
+  final int discount;
+  final bool monthly;
+
+  /// A month has passed since a monthly order
+  final bool repeatDue;
 
   /// cash, bkash or nagad
   final String paymentMethod;

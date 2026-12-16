@@ -37,7 +37,7 @@ Json medicine(String id, String name, {double price = 1.2, bool inStock = true, 
 final napa = medicine('m1', 'Napa');
 final ace = medicine('m2', 'Ace', price: 1.5);
 
-Json line(String name, String match, List<Json> options, {int? quantity}) => {
+Json line(String name, String match, List<Json> options, {int? quantity, String? suggestion}) => {
       'written': name,
       'name': name,
       'strength': '500 mg',
@@ -46,6 +46,7 @@ Json line(String name, String match, List<Json> options, {int? quantity}) => {
       'duration': '5 days',
       'match': match,
       'options': options,
+      'suggestion': suggestion,
       'quantity': quantity,
     };
 
@@ -56,6 +57,7 @@ Json pharmacyJson({bool isOpen = true, String? payTo}) => {
       'phone': '01700000000',
       'is_open': isOpen,
       'delivery_fee_bdt': 50,
+      'delivery_fee_outside_bdt': 120,
       'payment_number': payTo,
     };
 
@@ -65,8 +67,6 @@ Json cartJson({int quantity = 10, bool isOpen = true, bool hasPrescription = tru
         {'medicine': napa, 'quantity': quantity, 'line_total_bdt': quantity * 1.2},
       ],
       'subtotal_bdt': (quantity * 1.2).round(),
-      'delivery_fee_bdt': 50,
-      'total_bdt': (quantity * 1.2).round() + 50,
       'has_prescription': hasPrescription,
     };
 
@@ -74,20 +74,20 @@ final emptyCart = {
   'pharmacy': null,
   'items': <Json>[],
   'subtotal_bdt': 0,
-  'delivery_fee_bdt': 0,
-  'total_bdt': 0,
   'has_prescription': false,
 };
 
-Json orderJson({String status = 'placed', String method = 'cash', String payment = 'on_delivery', List<Json>? sources}) => {
+Json orderJson({bool monthly = false, bool repeatDue = false, String status = 'placed', String method = 'cash', String payment = 'on_delivery', List<Json>? sources}) => {
       'id': 'o1',
       'order_no': 1001,
       'status': status,
       'pharmacy': pharmacyJson(),
       'recipient_name': 'Rima Akter',
       'phone': '01712345678',
-      'address': 'House 1, Road 2, Dhanmondi, Dhaka',
+      'full_address': 'House 1, Road 2, Dhanmondi, Dhaka City Corporation, Dhaka City',
       'note': null,
+      'monthly': monthly,
+      'repeat_due': repeatDue,
       'items': [
         {'id': 'i1', 'name': 'Napa', 'strength': '500 mg', 'form': 'Tablet', 'unit_price_bdt': 1.2, 'quantity': 10, 'prescription_id': 'p1'},
         {'id': 'i2', 'name': 'Orsaline', 'form': 'Saline', 'unit_price_bdt': 6, 'quantity': 2},
@@ -125,6 +125,21 @@ void main() {
     server = FakeServer()
       ..on('GET /cart', (_) => cartJson())
       ..on('GET /orders/me', (_) => <Json>[])
+      ..on('GET /medicines/delivery-areas', (_) => [
+            {
+              'name': 'Dhaka City',
+              'districts': [
+                {'name': 'Dhaka City Corporation', 'areas': ['Adabor', 'Dhanmondi', 'Mirpur 13']},
+              ],
+            },
+            {
+              'name': 'Sylhet',
+              'districts': [
+                {'name': 'Habiganj', 'areas': <String>[]},
+                {'name': 'Sylhet', 'areas': <String>[]},
+              ],
+            },
+          ])
       ..on('GET /prescriptions/p1/url', (_) => {'url': 'https://photos.test/p1'})
       ..on('GET /me', (_) => {'id': 'u1', 'role': 'patient', 'full_name': 'Rima Akter', 'phone': '01712345678'});
     Api.instance = server.api;
@@ -135,6 +150,21 @@ void main() {
   Json body(String method, String path) => jsonDecode(sent(method, path).last.body) as Json;
   bool enabled(WidgetTester tester, String label) =>
       tester.widget<FilledButton>(find.widgetWithText(FilledButton, label)).enabled;
+
+  Future<void> choose(WidgetTester tester, String label, String place) async {
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, place));
+    await tester.pumpAndSettle();
+  }
+
+  test('a coupon is rounded as the database does', () {
+    final ten = CouponOffer(code: 'SAVE10', percentOff: 10, minSubtotal: 100);
+    expect(ten.off(205), 21);
+    expect(ten.off(204), 20);
+    expect(ten.off(99), 0);
+    expect(CouponOffer(code: 'X', percentOff: 90, minSubtotal: 0).off(1), 0);
+  });
 
   test('a price shows paisa only when it has them', () {
     expect(formatPrice(1.2), '৳1.20');
@@ -176,6 +206,25 @@ void main() {
       {'medicine_id': 'm2', 'quantity': 2, 'prescription_id': 'p1'},
     ]);
     expect(find.text('Your cart'), findsOneWidget);
+  });
+
+  testWidgets('one option is recommended with a reason, and still left to the patient', (tester) async {
+    tall(tester);
+    final read = PrescriptionRead.fromJson({
+      'id': 'p1',
+      'lines': [
+        line('Paracetamol', 'check', [napa, ace], suggestion: 'same'),
+        line('Acee', 'check', [ace, napa], suggestion: 'closest'),
+        line('Xyz', 'check', [ace, napa]),
+      ],
+    });
+    await tester.pumpWidget(app(PrescriptionScreen.photo(read)));
+    await tester.pumpAndSettle();
+    expect(find.text('Recommended'), findsOneWidget);
+    expect(find.text('Closest match'), findsOneWidget);
+    expect(find.textContaining('lowest price'), findsOneWidget);
+    expect(find.textContaining('not sure enough to recommend one'), findsOneWidget);
+    expect(find.text('3 medicines still need your choice.'), findsOneWidget);
   });
 
   testWidgets('a patient can leave out an exact match', (tester) async {
@@ -308,7 +357,7 @@ void main() {
       expect(find.text('13'), findsOneWidget);
     }
     await tester.pumpAndSettle();
-    expect(find.text('৳66'), findsOneWidget);
+    expect(find.text('৳16'), findsOneWidget);
     expect(enabled(tester, 'Continue to delivery'), isTrue);
   });
 
@@ -370,6 +419,13 @@ void main() {
     // No payment number, so there is nothing to choose
     expect(find.text('bKash or Nagad'), findsNothing);
     await tester.enterText(find.byKey(const Key('order-address')), 'Dhaka');
+    await tester.tap(find.text('Place order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a region.'), findsOneWidget);
+    await choose(tester, 'Region', 'Dhaka City');
+    // The only city there is chosen already
+    expect(find.text('Dhaka City Corporation'), findsOneWidget);
+    await choose(tester, 'Area (optional)', 'Dhanmondi');
     await tester.tap(find.text('Place order, ৳62'));
     await tester.pumpAndSettle();
     expect(find.text('Enter the full address, so the delivery can find you.'), findsOneWidget);
@@ -381,8 +437,13 @@ void main() {
     expect(body('POST', '/orders'), {
       'recipient_name': 'Rima Akter',
       'phone': '01712345678',
+      'region': 'Dhaka City',
+      'district': 'Dhaka City Corporation',
+      'area': 'Dhanmondi',
       'address': 'House 1, Road 2, Dhanmondi, Dhaka',
       'note': '',
+      'monthly': false,
+      'coupon_code': null,
       'expected_total_bdt': 62,
       'payment': null,
     });
@@ -400,6 +461,9 @@ void main() {
     await tester.enterText(find.byKey(const Key('order-address')), 'House 1, Road 2, Dhanmondi, Dhaka');
     await tester.tap(find.text('bKash or Nagad'));
     await tester.pumpAndSettle();
+    // Nobody is asked for money before the amount is known
+    expect(find.text('01999999999'), findsNothing);
+    await choose(tester, 'Region', 'Dhaka City');
     expect(find.text('01999999999'), findsOneWidget);
     await tester.tap(find.text('Nagad'));
     await tester.pumpAndSettle();
@@ -419,12 +483,78 @@ void main() {
       ..on('GET /cart', (_) => cartJson(quantity: 20));
     await tester.pumpWidget(app(CheckoutScreen(cart: Cart.fromJson(cartJson()))));
     await tester.pumpAndSettle();
+    await choose(tester, 'Region', 'Dhaka City');
     await tester.enterText(find.byKey(const Key('order-address')), 'House 1, Road 2, Dhanmondi, Dhaka');
     await tester.tap(find.text('Place order, ৳62'));
     await tester.pumpAndSettle();
     expect(find.text('The total has changed'), findsOneWidget);
     expect(enabled(tester, 'Place order, ৳74'), isTrue);
     expect(find.text('House 1, Road 2, Dhanmondi, Dhaka'), findsOneWidget);
+  });
+
+  testWidgets('another region costs more, and a coupon and the monthly box go with the order', (tester) async {
+    tall(tester);
+    server
+      ..on('GET /cart', (_) => cartJson(quantity: 200))
+      ..on('POST /cart/coupon', (_) => http.Response(jsonEncode({'detail': 'This coupon code is not valid.'}), 404))
+      ..on('POST /orders', (_) => orderJson(monthly: true))
+      ..on('POST /orders/o1/stop-monthly', (_) {
+        server.on('GET /orders/o1', (_) => orderJson());
+        return orderJson();
+      })
+      ..on('GET /orders/o1', (_) => orderJson(monthly: true));
+    await tester.pumpWidget(app(CheckoutScreen(cart: Cart.fromJson(cartJson(quantity: 200)))));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Region', 'Dhaka City');
+    await choose(tester, 'Area (optional)', 'Adabor');
+    await tester.tap(find.text('Dhaka City'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('place-search')), 'syl');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Sylhet'));
+    await tester.pumpAndSettle();
+    // The old city and area do not belong to the new region
+    expect(find.text('Adabor'), findsNothing);
+    expect(find.text('Dhaka City Corporation'), findsNothing);
+    await choose(tester, 'City or district', 'Habiganj');
+    expect(find.text('Place order, ৳360'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('coupon')), 'nope');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(find.text('This coupon code is not valid.'), findsOneWidget);
+    server.on('POST /cart/coupon', (_) => {'code': 'SAVE10', 'percent_off': 10, 'min_subtotal_bdt': 100});
+    await tester.enterText(find.byKey(const Key('coupon')), 'save10');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(find.text('-৳24'), findsOneWidget);
+
+    await tester.tap(find.text('I want to buy these every month'));
+    await tester.enterText(find.byKey(const Key('order-address')), 'House 1, Road 2');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Place order, ৳336'));
+    await tester.pumpAndSettle();
+    final order = body('POST', '/orders');
+    expect([order['region'], order['district'], order['area']], ['Sylhet', 'Habiganj', '']);
+    expect([order['monthly'], order['coupon_code'], order['expected_total_bdt']], [true, 'SAVE10', 336]);
+
+    await tester.tap(find.text('Stop reminding me'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stop reminding me'), findsNothing);
+  });
+
+  testWidgets('a monthly order is offered again after a month', (tester) async {
+    tall(tester);
+    server
+      ..on('GET /orders/me', (_) => [orderJson(status: 'delivered', monthly: true, repeatDue: true)])
+      ..on('POST /orders/o1/repeat', (_) => cartJson());
+    await tester.pumpWidget(app(MedicinesScreen(onOpenRecords: () {})));
+    await tester.pumpAndSettle();
+    expect(find.text('Time to buy your monthly medicines'), findsOneWidget);
+    await tester.tap(find.text('Buy again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your cart'), findsOneWidget);
+    expect(sent('POST', '/orders'), isEmpty);
   });
 
   testWidgets('an order moves on by itself while the patient watches', (tester) async {
@@ -585,6 +715,7 @@ void main() {
       expect(body('PUT', '/pharmacy/me'), {
         'is_open': false,
         'delivery_fee_bdt': 60,
+        'delivery_fee_outside_bdt': 120,
         'address': '',
         'phone': '01700000000',
         'payment_number': '',

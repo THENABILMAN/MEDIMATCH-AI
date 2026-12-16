@@ -1,9 +1,9 @@
-import { ArrowLeft, Phone } from '@phosphor-icons/react'
+import { ArrowLeft, ArrowsClockwise, Phone } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
-import { useCancelOrder, useMyOrder } from '../../api/pharmacy-hooks'
+import { useCancelOrder, useMyOrder, useRepeatOrder, useStopMonthly } from '../../api/pharmacy-hooks'
 import { orderTone, paymentText } from '../../components/domain/medicine-facts'
 import { OrderItems, OrderProgress } from '../../components/domain/medicine-order'
 import { PageHeader } from '../../components/layout/page-header'
@@ -23,6 +23,10 @@ export default function OrderPage() {
   const { toast } = useToast()
   const query = useMyOrder(id)
   const cancel = useCancelOrder()
+  const navigate = useNavigate()
+  const repeat = useRepeatOrder()
+  const stop = useStopMonthly()
+  const failed = (error: unknown) => toast(errorMessage(error, t), 'error')
   const [cancelling, setCancelling] = useState(false)
 
   async function confirmCancel() {
@@ -30,7 +34,7 @@ export default function OrderPage() {
       await cancel.mutateAsync(id)
       toast(t('medicines.order.cancelled'))
     } catch (error) {
-      toast(errorMessage(error, t), 'error')
+      failed(error)
     }
     setCancelling(false)
   }
@@ -67,7 +71,7 @@ export default function OrderPage() {
               <h2 className="heading-6">{t('medicines.order.deliverTo')}</h2>
               <p className="body-3">{order.recipient_name}</p>
               <p className="body-3 tabular">{order.phone}</p>
-              <p className="body-3 break-words">{order.address}</p>
+              <p className="body-3 break-words">{order.full_address}</p>
               {order.note && <p className="mt-1 body-6 text-muted">{order.note}</p>}
               <h2 className="mt-4 heading-6">{t('medicines.order.payment')}</h2>
               <p className="body-3">{paymentText(order, t, i18n.language)}</p>
@@ -83,12 +87,35 @@ export default function OrderPage() {
                     </a>
                   </Button>
                 )}
+                <Button
+                  variant="secondary"
+                  loading={repeat.isPending}
+                  onClick={() => repeat.mutate(id, { onSuccess: () => navigate('/medicines/cart'), onError: failed })}
+                >
+                  <ArrowsClockwise aria-hidden className="size-4" />
+                  {t('medicines.monthly.again')}
+                </Button>
                 {(order.status === 'placed' || order.status === 'accepted') && (
                   <Button variant="secondary" onClick={() => setCancelling(true)}>
                     {t('medicines.order.cancel')}
                   </Button>
                 )}
               </div>
+              {order.monthly && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-canvas p-3">
+                  <p className="body-6">{t('medicines.monthly.on')}</p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={stop.isPending}
+                    onClick={() =>
+                      stop.mutate(id, { onSuccess: () => toast(t('medicines.monthly.stopped')), onError: failed })
+                    }
+                  >
+                    {t('medicines.monthly.stop')}
+                  </Button>
+                </div>
+              )}
             </section>
           </div>
         </div>

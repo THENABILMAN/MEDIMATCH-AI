@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ApiError } from './api/client'
 import { NeedsDoctorProfile } from './components/common/NeedsDoctorProfile'
 import { ProtectedRoute } from './components/common/ProtectedRoute'
@@ -28,7 +28,6 @@ const RecordPage = lazy(() => import('./pages/patient/RecordPage'))
 const MessagesPage = lazy(() => import('./pages/patient/MessagesPage'))
 const MedicinesPage = lazy(() => import('./pages/patient/MedicinesPage'))
 const PrescriptionPage = lazy(() => import('./pages/patient/PrescriptionPage'))
-const CartPage = lazy(() => import('./pages/patient/CartPage'))
 const CheckoutPage = lazy(() => import('./pages/patient/CheckoutPage'))
 const OrderPage = lazy(() => import('./pages/patient/OrderPage'))
 const PharmacyOrdersPage = lazy(() => import('./pages/pharmacy/PharmacyOrdersPage'))
@@ -123,8 +122,8 @@ export function App() {
                     <Route path="/medicines" element={guarded(MedicinesPage, ['patient'])} />
                     <Route path="/medicines/prescriptions/:prescriptionId" element={guarded(PrescriptionPage, ['patient'])} />
                     <Route path="/medicines/records/:recordId" element={guarded(PrescriptionPage, ['patient'])} />
-                    <Route path="/medicines/cart" element={guarded(CartPage, ['patient'])} />
-                    <Route path="/medicines/checkout" element={guarded(CheckoutPage, ['patient'])} />
+                    <Route path="/medicines/cart" element={guarded(CheckoutPage, ['patient'])} />
+                    <Route path="/medicines/checkout" element={<Navigate to="/medicines/cart" replace />} />
                     <Route path="/medicines/orders/:id" element={guarded(OrderPage, ['patient'])} />
 
                     <Route path="/pharmacy" element={guarded(PharmacyOrdersPage, ['pharmacy'])} />

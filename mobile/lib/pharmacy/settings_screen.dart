@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api.dart';
 import '../api/models.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 
 /// The shop's details. Patients see these when they order.
@@ -31,6 +32,7 @@ class _SettingsFormState extends State<_SettingsForm> {
   final _form = GlobalKey<FormState>();
   late bool _isOpen = widget.pharmacy.isOpen;
   late final _fee = TextEditingController(text: '${widget.pharmacy.deliveryFee}');
+  late final _feeOutside = TextEditingController(text: '${widget.pharmacy.deliveryFeeOutside}');
   late final _address = TextEditingController(text: widget.pharmacy.address ?? '');
   late final _phone = TextEditingController(text: widget.pharmacy.phone ?? '');
   late final _payTo = TextEditingController(text: widget.pharmacy.paymentNumber ?? '');
@@ -38,7 +40,7 @@ class _SettingsFormState extends State<_SettingsForm> {
 
   @override
   void dispose() {
-    for (final field in [_fee, _address, _phone, _payTo]) {
+    for (final field in [_fee, _feeOutside, _address, _phone, _payTo]) {
       field.dispose();
     }
     super.dispose();
@@ -51,6 +53,7 @@ class _SettingsFormState extends State<_SettingsForm> {
       await Api.instance.savePharmacy(
         isOpen: _isOpen,
         deliveryFee: int.parse(_fee.text.trim()),
+        deliveryFeeOutside: int.parse(_feeOutside.text.trim()),
         address: _address.text.trim(),
         phone: _phone.text.trim(),
         paymentNumber: _payTo.text.trim(),
@@ -79,18 +82,9 @@ class _SettingsFormState extends State<_SettingsForm> {
               contentPadding: EdgeInsets.zero,
             ),
             const SizedBox(height: 12),
-            TextFormField(
-              key: const Key('delivery-fee'),
-              controller: _fee,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Delivery fee in taka'),
-              validator: (value) {
-                final text = (value ?? '').trim();
-                return RegExp(r'^\d{1,4}$').hasMatch(text) && int.parse(text) <= 5000
-                    ? null
-                    : 'Enter a whole number from 0 to 5000.';
-              },
-            ),
+            _feeField('delivery-fee', 'Delivery inside Dhaka City, in taka', _fee),
+            const SizedBox(height: 12),
+            _feeField('delivery-fee-outside', 'Delivery outside Dhaka City, in taka', _feeOutside),
             const SizedBox(height: 12),
             TextFormField(
               controller: _address,
@@ -119,7 +113,22 @@ class _SettingsFormState extends State<_SettingsForm> {
             ),
             const SizedBox(height: 20),
             FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Save')),
+            const SizedBox(height: 12),
+            const Text('Add and remove coupons on the website.', style: TextStyle(color: Palette.muted)),
           ]),
         ),
+      );
+
+  Widget _feeField(String key, String label, TextEditingController controller) => TextFormField(
+        key: Key(key),
+        controller: controller,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(labelText: label),
+        validator: (value) {
+          final text = (value ?? '').trim();
+          return RegExp(r'^\d{1,4}$').hasMatch(text) && int.parse(text) <= 5000
+              ? null
+              : 'Enter a whole number from 0 to 5000.';
+        },
       );
 }

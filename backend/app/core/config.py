@@ -111,6 +111,7 @@ class Settings(BaseSettings):
     RATE_LIMIT_REGISTER: int = Field(default=5, ge=1)
     RATE_LIMIT_CHAT: int = Field(default=20, ge=1)
     RATE_LIMIT_UPLOAD: int = Field(default=10, ge=1)
+    RATE_LIMIT_COUPON: int = Field(default=10, ge=1)
 
     # How long after sign up a Google account may still become a doctor account
     NEW_ACCOUNT_ROLE_MINUTES: int = Field(default=60, ge=1)

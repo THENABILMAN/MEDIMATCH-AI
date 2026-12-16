@@ -14,6 +14,9 @@ import type {
   BillingPricing,
   Cart,
   CartAdd,
+  Coupon,
+  CouponOffer,
+  DeliveryRegion,
   ChamberSchedule,
   ChamberStatusUpdate,
   Closure,
@@ -270,10 +273,14 @@ export const api = {
     changeItem: (id: string, change: { quantity?: number; swap_to?: string }) =>
       request<Cart>(`/cart/items/${id}`, json('PATCH', change)),
     removeItem: (id: string) => request<Cart>(`/cart/items/${id}`, json('DELETE')),
+    deliveryAreas: () => request<DeliveryRegion[]>('/medicines/delivery-areas'),
+    checkCoupon: (code: string) => request<CouponOffer>('/cart/coupon', json('POST', { code })),
     placeOrder: (order: OrderInput) => request<MedicineOrder>('/orders', json('POST', order)),
     orders: () => request<MedicineOrder[]>('/orders/me'),
     order: (id: string) => request<MedicineOrder>(`/orders/${id}`),
     cancelOrder: (id: string, reason: string) => request<MedicineOrder>(`/orders/${id}/cancel`, json('POST', { reason })),
+    repeatOrder: (id: string) => request<Cart>(`/orders/${id}/repeat`, json('POST')),
+    stopMonthly: (id: string) => request<MedicineOrder>(`/orders/${id}/stop-monthly`, json('POST')),
   },
 
   pharmacy: {
@@ -290,6 +297,9 @@ export const api = {
         `/pharmacy/orders/${id}/refund`,
         json('POST', transactionId ? { transaction_id: transactionId } : { never_received: true })
       ),
+    coupons: () => request<Coupon[]>('/pharmacy/coupons'),
+    addCoupon: (coupon: Omit<Coupon, 'id'>) => request<Coupon[]>('/pharmacy/coupons', json('POST', coupon)),
+    removeCoupon: (id: string) => request<Coupon[]>(`/pharmacy/coupons/${id}`, json('DELETE')),
     medicines: (params: { search?: string; limit: number; offset: number }) =>
       request<Page<PharmacyMedicine>>(`/pharmacy/medicines${query(params)}`),
     saveMedicine: (id: string, data: { price_bdt: number; in_stock: boolean }) =>

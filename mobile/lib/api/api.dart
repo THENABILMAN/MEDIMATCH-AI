@@ -327,20 +327,42 @@ class Api {
   Future<Cart> removeFromCart(String medicineId) async =>
       Cart.fromJson(await _send('DELETE', '/cart/items/$medicineId') as Json);
 
+  Future<List<DeliveryRegion>> deliveryAreas() async => (await _send('GET', '/medicines/delivery-areas') as List)
+      .map((item) => DeliveryRegion.fromJson(item as Json))
+      .toList();
+
+  Future<CouponOffer> checkCoupon(String code) async =>
+      CouponOffer.fromJson(await _send('POST', '/cart/coupon', body: {'code': code}) as Json);
+
+  /// Fills the cart with an earlier order's medicines. Nothing is ordered by this.
+  Future<void> repeatOrder(String id) => _send('POST', '/orders/$id/repeat');
+
+  Future<void> stopMonthly(String id) => _send('POST', '/orders/$id/stop-monthly');
+
   /// [expectedTotal] is what the patient was shown. The server refuses the order if it has changed.
   Future<MedicineOrder> placeOrder({
     required String name,
     required String phone,
+    required String region,
+    required String district,
+    required String area,
     required String address,
     required String note,
+    required bool monthly,
+    String? couponCode,
     required int expectedTotal,
     ({String method, String senderNumber, String transactionId})? payment,
   }) async =>
       MedicineOrder.fromJson(await _send('POST', '/orders', body: {
         'recipient_name': name,
         'phone': phone,
+        'region': region,
+        'district': district,
+        'area': area,
         'address': address,
         'note': note,
+        'monthly': monthly,
+        'coupon_code': couponCode,
         'expected_total_bdt': expectedTotal,
         'payment': payment == null
             ? null
@@ -368,6 +390,7 @@ class Api {
   Future<Pharmacy> savePharmacy({
     required bool isOpen,
     required int deliveryFee,
+    required int deliveryFeeOutside,
     required String address,
     required String phone,
     required String paymentNumber,
@@ -375,6 +398,7 @@ class Api {
       Pharmacy.fromJson(await _send('PUT', '/pharmacy/me', body: {
         'is_open': isOpen,
         'delivery_fee_bdt': deliveryFee,
+        'delivery_fee_outside_bdt': deliveryFeeOutside,
         'address': address,
         'phone': phone,
         'payment_number': paymentNumber,

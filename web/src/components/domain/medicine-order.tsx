@@ -101,19 +101,38 @@ export function OrderItems({ order, flagUnprescribed }: { order: MedicineOrder; 
           </li>
         ))}
       </ul>
-      <Totals subtotal={order.subtotal_bdt} delivery={order.delivery_fee_bdt} total={order.total_bdt} />
+      <Totals
+        subtotal={order.subtotal_bdt}
+        discount={order.discount_bdt}
+        delivery={order.delivery_fee_bdt}
+        total={order.total_bdt}
+      />
     </>
   )
 }
 
-export function Totals({ subtotal, delivery, total }: { subtotal: number; delivery: number; total: number }) {
+interface TotalsProps {
+  subtotal: number
+  discount?: number
+  /** Null until a region is chosen */
+  delivery: number | null
+  total: number
+}
+
+export function Totals({ subtotal, discount = 0, delivery, total }: TotalsProps) {
   const { t, i18n } = useTranslation()
   return (
     <dl className="mt-3 grid grid-cols-[1fr_auto] gap-2 body-3 tabular [&_dd]:text-right">
       <dt className="text-muted">{t('medicines.cart.subtotal')}</dt>
       <dd>{formatCurrency(subtotal, i18n.language)}</dd>
+      {discount > 0 && (
+        <>
+          <dt className="text-muted">{t('medicines.coupon.discount')}</dt>
+          <dd>{formatCurrency(-discount, i18n.language)}</dd>
+        </>
+      )}
       <dt className="text-muted">{t('medicines.cart.delivery')}</dt>
-      <dd>{formatCurrency(delivery, i18n.language)}</dd>
+      <dd>{delivery === null ? t('medicines.checkout.chooseRegion') : formatCurrency(delivery, i18n.language)}</dd>
       <dt className="body-1">{t('medicines.cart.total')}</dt>
       <dd className="body-1">{formatCurrency(total, i18n.language)}</dd>
     </dl>

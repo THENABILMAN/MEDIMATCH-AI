@@ -19,7 +19,10 @@ from app.models.enums import UserRole
 ADDRESS = {
     "recipient_name": "Karim Uddin",
     "phone": "01712345678",
-    "address": "House 12, Road 5, Dhanmondi, Dhaka",
+    "address": "House 12, Road 5",
+    "region": "Dhaka City",
+    "district": "Dhaka City Corporation",
+    "area": "Dhanmondi",
 }
 
 
@@ -60,8 +63,8 @@ def shop(client: TestClient) -> Iterator[dict]:
     """A pharmacy of its own, made the first one so prescriptions are matched against it."""
     pharmacy_id, staff_id = str(uuid.uuid4()), None
     sql(
-        "INSERT INTO public.pharmacies (id, name, delivery_fee_bdt, created_at) "
-        "VALUES (%s, %s, 60, '2000-01-01')",
+        "INSERT INTO public.pharmacies (id, name, delivery_fee_bdt, delivery_fee_outside_bdt, "
+        "created_at) VALUES (%s, %s, 60, 120, '2000-01-01')",
         (pharmacy_id, f"Test Pharma {pharmacy_id[:8]}"),
     )
     medicines = {}
@@ -141,11 +144,11 @@ def fill_cart(client: TestClient, person: dict, shop: dict, quantity: int = 14) 
 
 
 def order(client: TestClient, person: dict, **changes):
-    total = client.get("/cart", headers=person["headers"]).json()["total_bdt"]
+    total = client.get("/cart", headers=person["headers"]).json()["subtotal_bdt"] + 60
     return client.post(
         "/orders",
         headers=person["headers"],
-        json={**ADDRESS, "expected_total_bdt": max(total, 1), **changes},
+        json={**ADDRESS, "expected_total_bdt": total, **changes},
     )
 
 
@@ -248,7 +251,7 @@ def test_the_cart_can_be_customised(client, shop, reader):
     prescription_id = fill_cart(client, person, shop)
     cart = client.get("/cart", headers=person["headers"]).json()
     # 14 at 1.25 is 17.50, which rounds up as money does
-    assert (cart["subtotal_bdt"], cart["delivery_fee_bdt"], cart["total_bdt"]) == (18, 60, 78)
+    assert cart["subtotal_bdt"] == 18
 
     others = client.get(f"/medicines/{shop['napa']}/alternatives", headers=person["headers"]).json()
     assert [o["id"] for o in others] == [shop["other"]]
@@ -317,7 +320,9 @@ def test_an_order_goes_from_the_cart_to_the_door(client, shop, reader):
 
     assert client.get("/pharmacy/orders/waiting", headers=shop["headers"]).json() == {"waiting": 1}
     seen = client.get(f"/pharmacy/orders/{made['id']}", headers=shop["headers"]).json()
-    assert seen["address"] == ADDRESS["address"]
+    assert seen["full_address"] == (
+        "House 12, Road 5, Dhanmondi, Dhaka City Corporation, Dhaka City"
+    )
     assert seen["sources"][0]["lines"] == ["Tab Testapa 500mg · 1+0+1 · 7 days"]
     photo_id = seen["sources"][0]["id"]
     assert client.get(f"/prescriptions/{photo_id}/url", headers=shop["headers"]).status_code == 200
@@ -371,7 +376,7 @@ def test_a_later_price_never_changes_an_order(client, shop, reader):
 def test_a_closed_pharmacy_takes_no_orders(client, shop, reader):
     person = patient()
     fill_cart(client, person, shop)
-    details = {"is_open": False, "delivery_fee_bdt": 60}
+    details = {"is_open": False, "delivery_fee_bdt": 60, "delivery_fee_outside_bdt": 120}
     assert client.put("/pharmacy/me", headers=shop["headers"], json=details).status_code == 200
     assert order(client, person).status_code == 409
 
@@ -396,6 +401,117 @@ def test_bad_contact_details_are_refused(client, shop, reader):
     fill_cart(client, person, shop)
     assert order(client, person, phone="12345").status_code == 422
     assert order(client, person, address="Dhaka").status_code == 422
+
+
+def test_the_delivery_fee_depends_on_where_the_order_goes(client, shop, reader):
+    person = patient()
+    places = client.get("/medicines/delivery-areas", headers=person["headers"]).json()
+    assert places[0]["name"] == "Dhaka City"
+    assert "Mirpur 10" in places[0]["districts"][0]["areas"]
+
+    fill_cart(client, person, shop)
+    sylhet = {"region": "Sylhet", "district": "Sylhet", "area": ""}
+    # A district belongs to one region
+    assert order(client, person, region="Sylhet").status_code == 422
+    assert order(client, person, **sylhet).status_code == 409  # Shown the Dhaka fee
+    made = order(client, person, **sylhet, expected_total_bdt=138)
+    assert made.status_code == 201, made.text
+    assert (made.json()["delivery_fee_bdt"], made.json()["total_bdt"]) == (120, 138)
+
+
+def coupon(client: TestClient, shop: dict, **changes):
+    body = {"code": "save10", "percent_off": 10, **changes}
+    return client.post("/pharmacy/coupons", headers=shop["headers"], json=body)
+
+
+def test_a_coupon_takes_a_share_off_the_medicines_once(client, shop, reader):
+    assert coupon(client, shop).json()[0]["code"] == "SAVE10"
+    assert coupon(client, shop).status_code == 409
+    person = patient()
+    fill_cart(client, person, shop, quantity=100)
+
+    def check(code: str):
+        return client.post("/cart/coupon", headers=person["headers"], json={"code": code})
+
+    assert check("save10").json() == {"code": "SAVE10", "percent_off": 10, "min_subtotal_bdt": 0}
+    assert check("NOTREAL").status_code == 404
+    # 100 at 1.25 is 125, and 10% of that is 12.50, which rounds up to 13
+    assert order(client, person, coupon_code="SAVE10").status_code == 409
+    made = order(client, person, coupon_code="SAVE10", expected_total_bdt=172)
+    assert made.status_code == 201, made.text
+    assert [made.json()[k] for k in ("discount_bdt", "coupon_code", "total_bdt")] == [
+        13,
+        "SAVE10",
+        172,
+    ]
+
+    fill_cart(client, person, shop, quantity=100)
+    assert check("SAVE10").status_code == 409
+    again = order(client, person, coupon_code="SAVE10", expected_total_bdt=172)
+    assert "already used" in again.json()["detail"]
+    # A cancelled order gives the coupon back
+    path = f"/orders/{made.json()['id']}/cancel"
+    client.post(path, headers=person["headers"], json={})
+    assert check("SAVE10").status_code == 200
+
+
+def test_coupons_can_end_need_a_minimum_and_stay_private(client, shop, reader):
+    coupon(client, shop, code="OLD", last_day="2026-01-01")
+    coupons = coupon(client, shop, code="BIG", min_subtotal_bdt=500).json()
+    person = patient()
+    fill_cart(client, person, shop)
+    for code, status in (("OLD", 404), ("BIG", 409)):
+        res = client.post("/cart/coupon", headers=person["headers"], json={"code": code})
+        assert res.status_code == status
+        placing = order(client, person, coupon_code=code, expected_total_bdt=76)
+        assert placing.status_code == 409
+    query = "SELECT id FROM public.pharmacy_coupons WHERE pharmacy_id = %s"
+    assert len(as_user(shop["staff_id"], query, (shop["id"],))) == 2
+    assert as_user(person["id"], query, (shop["id"],)) == []
+    assert client.get("/pharmacy/coupons", headers=person["headers"]).status_code == 403
+    path = f"/pharmacy/coupons/{coupons[0]['id']}"
+    assert len(client.delete(path, headers=shop["headers"]).json()) == 1
+    assert client.delete(path, headers=shop["headers"]).status_code == 404
+
+
+def test_a_monthly_order_is_due_again_after_a_month(client, shop, reader):
+    person, made = placed(client, shop, monthly=True)
+
+    def due() -> bool:
+        orders = client.get("/orders/me", headers=person["headers"]).json()
+        return any(o["repeat_due"] for o in orders)
+
+    assert made["monthly"] is True
+    sql(
+        "UPDATE public.medicine_orders SET status = 'delivered', placed_at = now() - interval "
+        "'31 days' WHERE id = %s",
+        (made["id"],),
+    )
+    assert due() is True
+    other = patient()
+    path = f"/orders/{made['id']}"
+    assert client.post(f"{path}/repeat", headers=other["headers"]).status_code == 404
+    assert client.post(f"{path}/stop-monthly", headers=other["headers"]).status_code == 404
+
+    cart = client.post(f"{path}/repeat", headers=person["headers"]).json()
+    assert [(i["medicine"]["id"], i["quantity"]) for i in cart["items"]] == [(shop["napa"], 14)]
+    assert cart["has_prescription"] is True
+    # Filling the cart orders nothing. Placing the new order ends the reminder
+    assert due() is True
+    newer = order(client, person).json()
+    assert due() is False
+    # Something small bought during the month does not stand in for the monthly order
+    sql(
+        "UPDATE public.medicine_orders SET placed_at = now() - interval '10 days' WHERE id = %s",
+        (newer["id"],),
+    )
+    assert due() is True
+
+
+def test_the_monthly_reminder_can_be_stopped(client, shop, reader):
+    person, made = placed(client, shop, monthly=True)
+    res = client.post(f"/orders/{made['id']}/stop-monthly", headers=person["headers"])
+    assert res.json()["monthly"] is False
 
 
 # ------------------------------------------------------------------------------

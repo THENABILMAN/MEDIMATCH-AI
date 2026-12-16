@@ -15,6 +15,7 @@ import { ErrorState } from '../../components/ui/query-state'
 import { Skeleton } from '../../components/ui/skeleton'
 import { useToast } from '../../components/ui/toast'
 import { ApiError } from '../../api/client'
+import { cn } from '../../lib/cn'
 import { errorMessage } from '../../lib/errors'
 import type { PharmacyMedicine, ReadLine } from '../../types'
 
@@ -54,7 +55,7 @@ function ReadLineCard({ line, choice, onChange }: { line: ReadLine; choice: Choi
         <Badge tone={TONES[line.match]}>{t(`medicines.check.match.${line.match}`)}</Badge>
       </div>
 
-      {line.match === 'check' && <p className="mt-2 body-6">{t('medicines.check.checkHint')}</p>}
+      {line.match === 'check' && <p className="mt-2 body-6">{t(line.suggestion ? 'medicines.check.suggestedHint' : 'medicines.check.checkHint')}</p>}
       {line.match === 'none' ? (
         <p className="mt-2 body-6">{t('medicines.check.noneHint', { pharmacy: 'Lazz Pharma' })}</p>
       ) : (
@@ -64,12 +65,16 @@ function ReadLineCard({ line, choice, onChange }: { line: ReadLine; choice: Choi
           onValueChange={(medicineId) => onChange({ ...choice, medicineId })}
           className="mt-3 flex flex-col gap-2"
         >
-          {[...line.options, null].map((option) => {
+          {[...line.options, null].map((option, index) => {
             const value = option?.id ?? LEAVE_OUT
+            const suggestion = index === 0 ? line.suggestion : null
             return (
               <label
                 key={value}
-                className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3 transition-colors hover:bg-canvas has-data-[state=checked]:border-primary has-disabled:cursor-not-allowed"
+                className={cn(
+                  'flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3 transition-colors hover:bg-canvas has-data-[state=checked]:border-primary has-disabled:cursor-not-allowed',
+                  suggestion && 'bg-primary-tint'
+                )}
               >
                 <RadioPrimitive.Item
                   value={value}
@@ -78,7 +83,21 @@ function ReadLineCard({ line, choice, onChange }: { line: ReadLine; choice: Choi
                 >
                   <RadioPrimitive.Indicator className="size-2.5 rounded-full bg-primary" />
                 </RadioPrimitive.Item>
-                {option ? <MedicineLabel medicine={option} /> : <span className="body-3">{t('medicines.check.leaveOut')}</span>}
+                {option ? (
+                  <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:justify-between">
+                    <MedicineLabel medicine={option} />
+                    {suggestion && (
+                      <div className="flex shrink-0 flex-col items-start gap-1 sm:max-w-48 sm:items-end sm:text-right">
+                        <Badge tone={suggestion === 'closest' ? 'warning' : 'success'}>
+                          {t(`medicines.check.suggestion.${suggestion}`)}
+                        </Badge>
+                        <p className="body-6">{t(`medicines.check.suggestionWhy.${suggestion}`)}</p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <span className="body-3">{t('medicines.check.leaveOut')}</span>
+                )}
               </label>
             )
           })}

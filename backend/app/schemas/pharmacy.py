@@ -1,6 +1,6 @@
 """Prescription photos, the medicine cart, orders, and the pharmacy that fills them."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -8,6 +8,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    computed_field,
     field_validator,
     model_validator,
 )
@@ -16,6 +17,7 @@ from app.schemas.common import UuidStr
 from app.schemas.payment import PaymentSubmit, RefundSent
 
 Match = Literal["sure", "check", "none"]
+Suggestion = Literal["exact", "same", "closest"]
 OrderStatus = Literal[
     "placed", "accepted", "packed", "on_the_way", "delivered", "rejected", "cancelled"
 ]
@@ -45,7 +47,9 @@ class Pharmacy(BaseModel):
     address: str | None = None
     phone: str | None = None
     is_open: bool
+    # Inside Dhaka City
     delivery_fee_bdt: int
+    delivery_fee_outside_bdt: int
     # Null means cash on delivery only
     payment_number: str | None = None
 
@@ -73,6 +77,8 @@ class ReadLine(BaseModel):
     # "sure" is safe to preselect. "check" must be chosen by the patient. "none" has no options
     match: Match
     options: list[PharmacyMedicine]
+    # Why the first option is recommended, or null when no option is clearly the right one
+    suggestion: Suggestion | None = None
     # For the whole course, or null when the dose or duration is not clear
     quantity: int | None = None
 
@@ -121,11 +127,50 @@ class CartItem(BaseModel):
 class Cart(BaseModel):
     pharmacy: Pharmacy | None = None
     items: list[CartItem]
+    # Delivery is added at checkout, once the patient says where
     subtotal_bdt: int
-    delivery_fee_bdt: int
-    total_bdt: int
     # An order needs at least one medicine from a prescription
     has_prescription: bool
+
+
+CouponCode = Annotated[
+    str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z0-9]{3,20}$")
+]
+
+
+class CouponCheck(Strict):
+    code: CouponCode
+
+
+class CouponOffer(BaseModel):
+    """What a valid code takes off the medicines."""
+
+    code: str
+    percent_off: int
+    min_subtotal_bdt: int
+
+
+class CouponCreate(Strict):
+    code: CouponCode
+    percent_off: int = Field(ge=1, le=90)
+    min_subtotal_bdt: int = Field(default=0, ge=0, le=1_000_000)
+    last_day: date | None = None
+
+
+class Coupon(CouponOffer):
+    id: str
+    last_day: date | None = None
+
+
+class DeliveryDistrict(BaseModel):
+    name: str
+    # Empty where the patient writes the area in the address
+    areas: list[str]
+
+
+class DeliveryRegion(BaseModel):
+    name: str
+    districts: list[DeliveryDistrict]
 
 
 class OrderCreate(Strict):
@@ -134,7 +179,12 @@ class OrderCreate(Strict):
     ]
     phone: str
     address: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=300)]
+    region: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)]
+    district: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)]
+    area: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+    monthly: bool = Field(default=False, description="Remind me to buy these again every month")
+    coupon_code: CouponCode | None = None
     expected_total_bdt: int = Field(ge=1, description="The total the patient was shown")
     # Left out for cash on delivery
     payment: PaymentSubmit | None = None
@@ -147,6 +197,8 @@ class OrderCreate(Strict):
 
 class OrderItem(BaseModel):
     id: str
+    # Null when the pharmacy no longer sells it
+    medicine_id: str | None = None
     name: str
     generic_name: str | None = None
     strength: str | None = None
@@ -165,9 +217,18 @@ class Order(BaseModel):
     recipient_name: str
     phone: str
     address: str
+    # Empty on orders from before checkout asked for them
+    region: str | None = None
+    district: str | None = None
+    area: str | None = None
     note: str | None = None
+    monthly: bool = False
+    # A monthly order that was last delivered a month ago
+    repeat_due: bool = False
     items: list[OrderItem]
     subtotal_bdt: int
+    discount_bdt: int = 0
+    coupon_code: str | None = None
     delivery_fee_bdt: int
     total_bdt: int
     payment_method: OrderMethod
@@ -181,6 +242,11 @@ class Order(BaseModel):
     packed_at: datetime | None = None
     sent_at: datetime | None = None
     closed_at: datetime | None = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def full_address(self) -> str:
+        return ", ".join(filter(None, (self.address, self.area, self.district, self.region)))
 
 
 class PrescriptionSource(BaseModel):
@@ -230,6 +296,7 @@ class OrderRefund(Strict):
 class PharmacyUpdate(Strict):
     is_open: bool
     delivery_fee_bdt: int = Field(ge=0, le=5000)
+    delivery_fee_outside_bdt: int = Field(ge=0, le=5000)
     address: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
     phone: Annotated[str, StringConstraints(strip_whitespace=True, max_length=30)] = ""
     payment_number: str = ""

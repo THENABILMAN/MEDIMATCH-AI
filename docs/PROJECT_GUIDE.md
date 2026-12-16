@@ -305,8 +305,17 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
   - Lazz Pharma is the first pharmacy: 10,538 medicines with names, makers and prices only, no pictures, logo or descriptions. Cosmetics and food are left out, and a shop label such as "food supplement" never makes two products the same medicine. Patients are told the project is not connected to the real shop. The owner runs it
   - Routes: `/prescriptions`, `/medicines`, `/cart`, `/orders`, `/pharmacy/...`, `/admin/pharmacies`. Web: `/medicines`, `/medicines/prescriptions/:id`, `/medicines/records/:id`, `/medicines/cart`, `/medicines/checkout`, `/medicines/orders/:id`, `/pharmacy`, `/pharmacy/orders/:id`, `/pharmacy/medicines`, `/pharmacy/settings`, `/admin/pharmacies`. Both migrations and the medicines are on the live project
   - Mobile: patients get a Medicines tab, with Account moved to a button at the top of each tab, and can order from a doctor's record. Whoever runs the pharmacy gets their own app: orders with a waiting count, medicines and prices, and the shop's details. Tried with the real reader and a local database in a phone-sized browser, from photo to delivered. Not yet tried on a real phone's camera
+  - One option a line is recommended, by rules: the written brand, or the cheapest brand in stock with the written generic, strength and form, or a clearly closest name marked "Closest match". When it would be a guess, nothing is recommended
   - The reader was tried on three pages in handwriting fonts: 5 of 6 medicines matched exactly and the sixth was left for the patient to choose. On one real doctor's page, a small photo, all 6 lines were found: 4 offered the right product first, one only in another strength and one not at all. Nothing was chosen for the patient, and no timing could be read. Small photos are enlarged for the reader, and its prompt has no example timings because the model copied them
   - 1106 backend tests on local Supabase, 93 Vitest, 213 Playwright and 55 Flutter tests pass
+- [x] **Phase 5o: One Page Checkout**
+  - Built to work like the checkout on the pharmacy's own website, with our colours and logo. Migration `00026` adds a second delivery fee, `pharmacy_coupons`, and on each order its region, district, area, monthly flag and discount. Not yet applied to the live project
+  - Web: `/medicines/cart` is the whole order on one page: medicines with quantities, coupon, monthly box, live summary, delivery details, prescription and payment. `/medicines/checkout` leads there. Mobile keeps two screens, cart then checkout
+  - The region sets the delivery fee: one for Dhaka City, one for everywhere else. The pharmacy sets both, and makes coupons on the website only. A patient can use a coupon once
+  - A monthly order is a reminder after 30 days that refills the cart. Nothing is ordered without the patient
+  - Places are in `backend/app/data/delivery_areas.json`: 9 regions, 64 districts and the areas of Dhaka, written by us. Elsewhere the patient types the area
+  - Routes: `GET /medicines/delivery-areas`, `POST /cart/coupon`, `POST /orders/{id}/repeat|stop-monthly`, `GET|POST /pharmacy/coupons`, `DELETE /pharmacy/coupons/{id}`
+  - 1129 backend tests on local Supabase, 101 Vitest, 230 Playwright and 65 Flutter tests pass. Both apps were walked through against a local backend, on the web as far as a placed order
 - [x] **Phase 5n: Chikitsync Rebrand**
   - New name, logo and nakshi kantha look on the whole website and the mobile app. Rules in `docs/DESIGN.md`
   - The stitching shows real state: petals for what Medi knows, a thread through the chamber's queue, the patient's serial, and an order's steps. Web code in `web/src/stitch`, mobile in `mobile/lib/stitch`
@@ -322,8 +331,11 @@ npx playwright test      # Mocked API. Writes web/screenshots/after/
 ---
 
 ## Decisions Log
+- **2026-12-16**: On the owner's instruction, ordering works like the pharmacy's own checkout page. An order still needs a prescription, although theirs does not. The database works out the fee, discount and total again and refuses an order that differs from what the patient saw.
+- **2026-12-16**: "Every month" reminds and never orders by itself, because the patient confirms every medicine. A small order during the month does not cancel the reminder. Any order after the month is up does.
 - **2026-12-16**: The owner renamed the product Chikitsync (চিকিৎসিঙ্ক, chikitsa + sync) and replaced the black and white look with nakshi kantha: indigo, gold thread and the Anek fonts. Internal names such as the database, the local model and the Android app ID stay `medimatch`.
 - **2026-12-16**: On the owner's instruction, patients order medicines from a prescription photo, with Lazz Pharma as the first pharmacy. The AI only reads the page. It never suggests or changes a medicine, the patient confirms every line, and the pharmacy checks the photo before accepting, so rule 3 still holds.
+- **2026-12-16**: On the owner's instruction, the app recommends one option for each prescribed medicine. Plain rules choose it, not the model, because the model invents medicines. It is never selected for the patient unless it is an exact match.
 - **2026-12-16**: Which product a line means is decided by rules, not the model, because the model's own "is this clear" answer was always the same. `qwen3-vl:4b` was chosen over the chat model by test, because the chat model lost names and durations.
 - **2026-12-16**: One pharmacy an order, and the order keeps its own names and prices, so a later price change never rewrites what was bought. A transaction ID cannot pay for both an order and a visit.
 - **2026-12-16**: The pharmacy sees the prescription, name, phone and address of its own orders only. A Gmail with patient history cannot run a pharmacy, as with chamber assistants.

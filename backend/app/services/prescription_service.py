@@ -8,6 +8,7 @@ import io
 import logging
 import re
 import uuid
+from functools import partial
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -21,7 +22,7 @@ from app.models.enums import UserRole
 from app.schemas.pharmacy import PharmacyMedicine, PrescriptionRead, ReadLine
 from app.schemas.profile import UserMeResponse
 from app.services.audit_service import log_audit_event
-from app.services.medicine_rules import choose, quantity_needed, tidy_form
+from app.services.medicine_rules import choose, quantity_needed, tidy_form, written_form
 from app.services.pharmacy_service import admin_client, first_pharmacy_id, pharmacy_id_of
 
 logger = logging.getLogger(__name__)
@@ -31,8 +32,10 @@ URL_SECONDS = 300
 # Enough to read handwriting. A phone photo is several times larger and reads no better
 LONGEST_SIDE = 1600
 MAX_PIXELS = 60_000_000
-# A misread name can sit far down the list, below names that only look closer
-CANDIDATES = 40
+# Enough for every product of a common medicine: the pharmacy sells 200 with paracetamol in them
+CANDIDATES = 300
+# The database returns at most 1,000 rows a call
+NAMES_A_CALL = 3
 
 FORM_FIRST = re.compile(
     r"(tab(?:let)?|cap(?:sule)?|syp|syrup|inj(?:ection)?|susp(?:ension)?|supp(?:ository)?|drops?"
@@ -81,31 +84,32 @@ def enlarge(photo: bytes) -> bytes:
 
 
 def match_lines(pharmacy_id: str, lines: list[PrescriptionLine]) -> list[ReadLine]:
-    """Finds the pharmacy's products for each line, in one trip to the database."""
+    """Finds the pharmacy's products for each line, and which one to recommend."""
     names = list(dict.fromkeys(line.name for line in lines))
     found: dict[str, list[dict[str, Any]]] = {name: [] for name in names}
-    if names:
-        rows = (
-            admin_client()
-            .rpc(
-                "find_medicines",
-                {"p_pharmacy_id": pharmacy_id, "p_names": names, "p_limit": CANDIDATES},
-            )
-            .execute()
-            .data
-            or []
-        )
+    client = admin_client()
+
+    def look_up(some: list[str]) -> Any:
+        wanted = {"p_pharmacy_id": pharmacy_id, "p_names": some, "p_limit": CANDIDATES}
+        return client.rpc("find_medicines", wanted).execute().data or []
+
+    groups = [names[i : i + NAMES_A_CALL] for i in range(0, len(names), NAMES_A_CALL)]
+    for rows in together(*(partial(look_up, group) for group in groups)):
         for row in rows:
             found[row["query"]].append(row)
 
     result = []
     for line in lines:
-        choice = choose(line.name, line.strength, line.form, found[line.name])
-        best_form = choice.options[0]["form"] if choice.options else tidy_form(line.form)
+        choice = choose(line.name, line.strength, line.form, found[line.name], line.dose)
+        # With nothing to recommend, the first option's form says nothing about what was written
+        best_form = choice.options[0]["form"] if choice.suggestion else written_form(line.form)
+        # "Jab" is shown as the tablet it was understood to be
+        form = line.form if tidy_form(line.form) else written_form(line.form) or line.form
         result.append(
             ReadLine(
-                **line.model_dump(),
+                **{**line.model_dump(), "form": form},
                 match=choice.match,
+                suggestion=choice.suggestion,
                 options=[PharmacyMedicine.model_validate(o) for o in choice.options],
                 quantity=quantity_needed(line.dose, line.duration, best_form),
             )

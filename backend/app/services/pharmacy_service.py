@@ -31,7 +31,9 @@ from app.services.audit_service import log_audit_event
 from app.services.medicine_rules import generic_key, same_strength
 
 MEDICINE_FIELDS = "id, name, generic_name, strength, form, manufacturer, price_bdt, in_stock"
-PHARMACY_FIELDS = "id, name, address, phone, is_open, delivery_fee_bdt, payment_number"
+PHARMACY_FIELDS = (
+    "id, name, address, phone, is_open, delivery_fee_bdt, delivery_fee_outside_bdt, payment_number"
+)
 SEARCH_RESULTS = 20
 MAX_ALTERNATIVES = 12
 
@@ -172,6 +174,7 @@ def update_pharmacy(user_id: str, payload: PharmacyUpdate) -> Pharmacy:
     changes = {
         "is_open": payload.is_open,
         "delivery_fee_bdt": payload.delivery_fee_bdt,
+        "delivery_fee_outside_bdt": payload.delivery_fee_outside_bdt,
         "address": payload.address or None,
         "phone": payload.phone or None,
         "payment_number": payload.payment_number or None,
@@ -182,7 +185,7 @@ def update_pharmacy(user_id: str, payload: PharmacyUpdate) -> Pharmacy:
         action="PHARMACY_UPDATED",
         target_type="pharmacies",
         target_id=pharmacy_id,
-        metadata={"is_open": payload.is_open, "delivery_fee_bdt": payload.delivery_fee_bdt},
+        metadata={k: changes[k] for k in changes if k == "is_open" or k.startswith("delivery")},
     )
     return Pharmacy.model_validate(rows[0])
 

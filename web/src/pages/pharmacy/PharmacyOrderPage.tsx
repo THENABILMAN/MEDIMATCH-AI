@@ -161,7 +161,8 @@ export default function PharmacyOrderPage() {
           <section className="flex flex-col items-start gap-1 rounded-2xl border border-border bg-surface p-4 md:p-6">
             <h2 className="heading-6">{t('pharmacy.patient')}</h2>
             <p className="body-3">{order.recipient_name}</p>
-            <p className="body-3 break-words">{order.address}</p>
+            <p className="body-3 break-words">{order.full_address}</p>
+            {order.monthly && <Badge tone="primary">{t('pharmacy.monthly')}</Badge>}
             {order.note && (
               <p className="body-3">
                 {t('pharmacy.note')}: {order.note}

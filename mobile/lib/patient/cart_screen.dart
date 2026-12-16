@@ -139,8 +139,12 @@ class _CartScreenState extends State<CartScreen> {
           // Faded while a change is on its way, because the total is about to move
           Opacity(
             opacity: _waiting > 0 ? 0.4 : 1,
-            child: Totals(subtotal: cart.subtotal, delivery: cart.deliveryFee, total: cart.total),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              const Text('Medicines'),
+              Text(formatPrice(cart.subtotal), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ]),
           ),
+          const Text('Delivery is added once you say where.', style: TextStyle(color: Palette.muted, fontSize: 13)),
         ]),
         if (problem != null) WarningBox(problem),
         FilledButton(

@@ -9,6 +9,7 @@ export const medicineKeys = {
   search: (text: string) => ['medicines', 'search', text] as const,
   alternatives: (id: string) => ['medicines', id, 'alternatives'] as const,
   cart: ['cart'] as const,
+  areas: ['delivery-areas'] as const,
   orders: ['orders'] as const,
   order: (id: string) => ['orders', id] as const,
 }
@@ -18,6 +19,7 @@ export const pharmacyKeys = {
   me: ['pharmacy', 'me'] as const,
   orders: ['pharmacy', 'orders'] as const,
   medicines: ['pharmacy', 'medicines'] as const,
+  coupons: ['pharmacy', 'coupons'] as const,
   admin: ['admin', 'pharmacies'] as const,
 }
 
@@ -77,7 +79,7 @@ export function useAlternatives(id: string | undefined) {
   })
 }
 
-/* The cart. Every change answers with the whole cart, so totals are never worked out here */
+/* The cart. Every change answers with the whole cart, so line prices are never worked out here */
 
 export function useCart() {
   return useQuery({ queryKey: medicineKeys.cart, queryFn: api.medicines.cart, staleTime: 0 })
@@ -132,6 +134,27 @@ export function useRemoveCartItem() {
 }
 
 /* The patient's orders */
+
+export function useDeliveryAreas() {
+  return useQuery({ queryKey: medicineKeys.areas, queryFn: api.medicines.deliveryAreas, staleTime: Infinity })
+}
+
+export function useCheckCoupon() {
+  return useMutation({ mutationFn: api.medicines.checkCoupon })
+}
+
+/** Fills the cart with an earlier order's medicines. Nothing is ordered by this. */
+export function useRepeatOrder() {
+  return useCartMutation(api.medicines.repeatOrder)
+}
+
+export function useStopMonthly() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.medicines.stopMonthly,
+    onSettled: () => void client.invalidateQueries({ queryKey: medicineKeys.orders }),
+  })
+}
 
 export function usePlaceOrder() {
   const client = useQueryClient()
@@ -202,6 +225,26 @@ export function useDecideOrder(id: string) {
       return api.pharmacy.refund(id, decision.transactionId)
     },
     onSettled: () => void client.invalidateQueries({ queryKey: pharmacyKeys.orders }),
+  })
+}
+
+export function useCoupons() {
+  return useQuery({ queryKey: pharmacyKeys.coupons, queryFn: api.pharmacy.coupons })
+}
+
+export function useAddCoupon() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.pharmacy.addCoupon,
+    onSuccess: (coupons) => client.setQueryData(pharmacyKeys.coupons, coupons),
+  })
+}
+
+export function useRemoveCoupon() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.pharmacy.removeCoupon,
+    onSuccess: (coupons) => client.setQueryData(pharmacyKeys.coupons, coupons),
   })
 }
 

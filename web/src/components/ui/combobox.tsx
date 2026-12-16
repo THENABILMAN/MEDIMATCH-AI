@@ -9,6 +9,7 @@ interface ComboboxProps {
   id?: string
   value: string
   onValueChange: (value: string) => void
+  onBlur?: () => void
   options: SelectOption[]
   placeholder?: string
   emptyMessage: string
@@ -23,6 +24,7 @@ export function Combobox({
   id,
   value,
   onValueChange,
+  onBlur,
   options,
   placeholder,
   emptyMessage,
@@ -46,6 +48,16 @@ export function Combobox({
     onValueChange(option.value)
     setQuery(null)
     setOpen(false)
+  }
+
+  /** What was typed but not chosen is dropped, so the box never shows a value it does not hold. */
+  function leave() {
+    const typed = query?.trim().toLowerCase()
+    const match = typed && options.find((option) => option.label.toLowerCase() === typed)
+    if (match) onValueChange(match.value)
+    setOpen(false)
+    setQuery(null)
+    onBlur?.()
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -84,7 +96,8 @@ export function Combobox({
             }}
             onClick={() => setOpen(true)}
             onKeyDown={onKeyDown}
-            className={cn(controlClasses, 'h-11 px-3 pr-16 md:h-10')}
+            onBlur={leave}
+            className={cn(controlClasses, 'h-11 truncate px-3 pr-10 md:h-10')}
             {...inputProps}
           />
           <div className="absolute inset-y-0 right-0 flex items-center">
@@ -109,6 +122,8 @@ export function Combobox({
           align="start"
           sideOffset={4}
           onOpenAutoFocus={(event) => event.preventDefault()}
+          // Focus stays in the box while an option is pressed, or the list would close first
+          onMouseDown={(event) => event.preventDefault()}
           onInteractOutside={(event) => {
             if (anchorRef.current?.contains(event.target as Node)) event.preventDefault()
           }}

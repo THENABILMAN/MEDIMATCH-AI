@@ -522,7 +522,9 @@ export interface Pharmacy {
   address?: string | null
   phone?: string | null
   is_open: boolean
+  /** Inside Dhaka City */
   delivery_fee_bdt: number
+  delivery_fee_outside_bdt: number
   /** Null when the pharmacy takes cash on delivery only */
   payment_number?: string | null
 }
@@ -550,6 +552,8 @@ export interface ReadLine {
   /** "sure" is preselected. "check" must be chosen by the patient. "none" has no options */
   match: 'sure' | 'check' | 'none'
   options: PharmacyMedicine[]
+  /** Why the first option is recommended. Null when no option is clearly the right one */
+  suggestion?: 'exact' | 'same' | 'closest' | null
   /** Null when the dose or duration was not clear */
   quantity: number | null
 }
@@ -579,9 +583,8 @@ export interface CartItem {
 export interface Cart {
   pharmacy: Pharmacy | null
   items: CartItem[]
+  /** Delivery is added once the patient says where */
   subtotal_bdt: number
-  delivery_fee_bdt: number
-  total_bdt: number
   has_prescription: boolean
 }
 
@@ -590,11 +593,33 @@ export type OrderPaymentStatus = 'on_delivery' | 'checking' | 'paid' | 'not_paid
 export type OrderView = 'new' | 'active' | 'refunds' | 'done'
 export type OrderStep = 'accept' | 'pack' | 'send' | 'deliver'
 
+export interface CouponOffer {
+  code: string
+  percent_off: number
+  min_subtotal_bdt: number
+}
+
+export interface Coupon extends CouponOffer {
+  id: string
+  last_day?: string | null
+}
+
+export interface DeliveryRegion {
+  name: string
+  /** With no areas listed, the patient types one */
+  districts: { name: string; areas: string[] }[]
+}
+
 export interface OrderInput {
   recipient_name: string
   phone: string
+  region: string
+  district: string
+  area: string
   address: string
   note: string
+  monthly: boolean
+  coupon_code?: string | null
   expected_total_bdt: number
   payment: PaymentSubmission | null
 }
@@ -606,8 +631,12 @@ export interface MedicineOrder {
   pharmacy: Pharmacy
   recipient_name: string
   phone: string
-  address: string
+  /** The address with its area, district and region */
+  full_address: string
   note?: string | null
+  monthly: boolean
+  /** A month has passed since a monthly order */
+  repeat_due: boolean
   items: {
     id: string
     name: string
@@ -620,6 +649,8 @@ export interface MedicineOrder {
     record_id?: string | null
   }[]
   subtotal_bdt: number
+  discount_bdt: number
+  coupon_code?: string | null
   delivery_fee_bdt: number
   total_bdt: number
   payment_method: 'cash' | PaymentMethod
@@ -643,6 +674,7 @@ export interface PharmacyOrder extends MedicineOrder {
 export interface PharmacySettings {
   is_open: boolean
   delivery_fee_bdt: number
+  delivery_fee_outside_bdt: number
   address: string
   phone: string
   payment_number: string

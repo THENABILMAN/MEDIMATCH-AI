@@ -113,6 +113,9 @@ def _erase_medicine_data(client: Any, user_id: str) -> None:
             "recipient_name": DELETED_PATIENT_NAME,
             "phone": "01300000000",
             "address": "Removed when the account was closed",
+            "district": None,
+            "area": None,
+            "monthly": False,
             "note": None,
         }
     ).eq("patient_id", user_id).execute()

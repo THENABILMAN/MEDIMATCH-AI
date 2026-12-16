@@ -140,6 +140,7 @@ class _PharmacyOrderScreenState extends State<PharmacyOrderScreen> {
       Panel(title: 'Deliver to', children: [
         Text(order.recipientName),
         Text(order.address),
+        if (order.monthly) const Text('Buys this every month', style: TextStyle(color: Palette.muted)),
         if ((order.note ?? '').isNotEmpty) Text('Note: ${order.note}'),
         Text('$method · ${_payment(order)}', style: const TextStyle(color: Palette.muted)),
         const SizedBox(height: 8),

@@ -197,7 +197,9 @@ class _CheckLinesState extends State<_CheckLines> {
         ]),
         const SizedBox(height: 8),
         if (line.match == 'check')
-          const Text('The name, strength or form is not an exact match. Choose the one on your prescription.'),
+          Text(line.suggestion == null
+              ? 'We are not sure enough to recommend one. Choose the one on your prescription, or ask your pharmacist.'
+              : 'We put our recommendation first. Compare it with your prescription, then choose.'),
         if (line.match == 'none')
           const Text('Lazz Pharma has nothing with this name. Search for it below in case it was read wrong.')
         else if (!choice.showAll) ...[
@@ -212,12 +214,14 @@ class _CheckLinesState extends State<_CheckLines> {
             groupValue: choice.medicineId,
             onChanged: (id) => setState(() => choice.medicineId = id),
             child: Column(children: [
-              for (final option in line.options)
+              for (final (index, option) in line.options.indexed)
                 RadioListTile<String>(
                   value: option.id,
                   enabled: option.inStock,
                   contentPadding: EdgeInsets.zero,
-                  title: MedicineLabel(option),
+                  title: index == 0 && line.suggestion != null
+                      ? _Suggested(option, line.suggestion!)
+                      : MedicineLabel(option),
                 ),
               const RadioListTile<String>(
                 value: _leaveOut,
@@ -246,5 +250,34 @@ class _CheckLinesState extends State<_CheckLines> {
             ),
           ]),
         ],
+      ]);
+}
+
+/// The option we point the patient at, and why. They still choose it themselves.
+class _Suggested extends StatelessWidget {
+  const _Suggested(this.medicine, this.suggestion);
+
+  final PharmacyMedicine medicine;
+  final String suggestion;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: MedicineLabel(medicine)),
+          const SizedBox(width: 8),
+          if (suggestion == 'closest')
+            const Tag('Closest match', color: Palette.warning, background: Palette.warningTint)
+          else
+            const Tag('Recommended', color: Palette.success, background: Palette.successTint),
+        ]),
+        const SizedBox(height: 4),
+        Text(
+          switch (suggestion) {
+            'exact' => 'Exactly what is prescribed',
+            'same' => 'Same medicine and strength, lowest price',
+            _ => 'Closest to what we read. Check your prescription',
+          },
+          style: const TextStyle(fontSize: 13),
+        ),
       ]);
 }

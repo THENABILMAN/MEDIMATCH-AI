@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { setup, trackProblems } from './support/mock-backend'
 import { CRISIS_REPLY, EMERGENCY_REPLY } from './support/fixtures'
 
@@ -484,6 +484,82 @@ test('search shows which doctors are verified', async ({ page }) => {
 })
 
 
+async function choosePlace(page: Page, label: string, name: string) {
+  await page.getByRole('combobox', { name: label }).click()
+  await page.getByRole('option', { name, exact: true }).click()
+}
+
+test('the region sets the delivery fee and a coupon lowers the total', async ({ page }) => {
+  const backend = await setup(page)
+  await page.goto('/medicines/cart')
+  const summary = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Order summary' }) })
+  // 198 taka of medicines, and no fee until the region is known
+  await expect(summary).toContainText('Choose a region')
+  await choosePlace(page, 'Region', 'Dhaka City')
+  await expect(summary).toContainText('৳258')
+
+  // Another region costs more and forgets the old area
+  await choosePlace(page, 'Area', 'Adabor')
+  await choosePlace(page, 'Region', 'Sylhet')
+  await expect(page.getByLabel('City or district')).toHaveValue('')
+  await expect(page.getByLabel('Area')).toHaveValue('')
+  await expect(summary).toContainText('৳318')
+
+  // Typing finds a place. Leaving the box with half a name keeps nothing
+  const district = page.getByRole('combobox', { name: 'City or district' })
+  await district.fill('hab')
+  await district.blur()
+  await expect(district).toHaveValue('')
+  await district.fill('hab')
+  await district.press('Enter')
+  await expect(district).toHaveValue('Habiganj')
+
+  await page.getByLabel('Coupon code').fill('NOPE')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByText('This coupon code is not valid.')).toBeVisible()
+  await page.getByLabel('Coupon code').fill('save10')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByText('SAVE10 takes 10% off your medicines.')).toBeVisible()
+
+  await page.getByRole('checkbox', { name: /every month/ }).click()
+  await page.getByLabel('Address').fill('House 12, Road 5')
+  await page.getByRole('button', { name: 'Place order, ৳298' }).click()
+  await expect(page.getByText('You buy these every month.')).toBeVisible()
+  expect(backend.shop.orders[0]).toMatchObject({ monthly: true, coupon_code: 'SAVE10', total_bdt: 298 })
+  await page.getByRole('button', { name: 'Stop reminding me' }).click()
+  await expect(page.getByText('You buy these every month.')).toHaveCount(0)
+})
+
+test('a monthly order is offered again after a month, and nothing is ordered by itself', async ({ page }) => {
+  const backend = await setup(page)
+  Object.assign(backend.shop.orders[0], { monthly: true, repeat_due: true, status: 'delivered' })
+  backend.shop.cart = []
+  await page.goto('/medicines')
+  await page.getByRole('button', { name: 'Buy again' }).click()
+  await expect(page).toHaveURL(/\/medicines\/cart/)
+  await expect(page.getByLabel('Quantity of Napa 500 mg')).toHaveValue('15')
+  expect(backend.shop.orders).toHaveLength(1)
+})
+
+test('the pharmacy sets its delivery fees and coupons', async ({ page }) => {
+  const backend = await setup(page, { role: 'pharmacy' })
+  await page.goto('/pharmacy/settings')
+  await page.getByLabel('Delivery inside Dhaka City, in taka').fill('80')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(() => backend.shop.pharmacy.delivery_fee_bdt).toBe(80)
+  expect(backend.shop.pharmacy.delivery_fee_outside_bdt).toBe(120)
+
+  await page.getByLabel('Code', { exact: true }).fill('eid20')
+  await page.getByLabel('Percent off').fill('95')
+  await page.getByRole('button', { name: 'Add coupon' }).click()
+  await expect(page.getByText('Enter a whole number from 1 to 90.')).toBeVisible()
+  await page.getByLabel('Percent off').fill('20')
+  await page.getByRole('button', { name: 'Add coupon' }).click()
+  await expect(page.getByText('EID20')).toBeVisible()
+  await page.getByRole('button', { name: 'Remove SAVE10' }).click()
+  await expect(page.getByText('SAVE10')).toHaveCount(0)
+})
+
 test('a patient orders medicines from a prescription photo', async ({ page }) => {
   const backend = await setup(page)
   backend.shop.cart = []
@@ -503,20 +579,25 @@ test('a patient orders medicines from a prescription photo', async ({ page }) =>
   await expect(napa).toHaveValue('15')
   await napa.fill('10')
   await napa.press('Enter')
-  await expect(page.getByText('৳192')).toBeVisible()
+  await expect(page.getByText('৳132').first()).toBeVisible()
   await page.getByRole('button', { name: 'Other brands of Napa 500 mg' }).click()
   await page.getByRole('button', { name: 'Use Ace 500 mg instead' }).click()
   await expect(page.getByLabel('Quantity of Ace 500 mg')).toHaveValue('10')
   await page.getByRole('button', { name: 'Remove Zimax 500 mg' }).click()
   await expect(page.getByText('Zimax 500 mg')).toHaveCount(0)
-  await page.getByRole('link', { name: 'Continue to delivery' }).click()
 
-  // The order is not sent without an address
+  // The order is not sent without a place and an address
   await page.getByRole('button', { name: /Place order/ }).click()
+  await expect(page.getByText('Choose a region.', { exact: true })).toBeVisible()
   await expect(page.getByText('Enter the full address, so the delivery can find you.')).toBeVisible()
-  await page.getByLabel('Full address').fill('House 12, Road 5, Dhanmondi, Dhaka')
-  await page.getByRole('button', { name: /Place order/ }).click()
+  await choosePlace(page, 'Region', 'Dhaka City')
+  await expect(page.getByLabel('City or district')).toHaveValue('Dhaka City Corporation')
+  await choosePlace(page, 'Area', 'Mirpur 13')
+  await page.getByLabel('Address').fill('House 12, Road 5')
+  // 13 taka of medicines and 60 to bring them
+  await page.getByRole('button', { name: 'Place order, ৳73' }).click()
   await expect(page).toHaveURL(/\/medicines\/orders\//)
+  await expect(page.getByText('House 12, Road 5, Mirpur 13, Dhaka City Corporation, Dhaka City')).toBeVisible()
   await expect(page.getByText('Waiting for the pharmacy')).toBeVisible()
   expect(backend.shop.orders[0].items.map((item) => [item.name, item.quantity])).toEqual([['Ace', 10]])
   expect(backend.shop.orders[0].payment_method).toBe('cash')
@@ -542,13 +623,17 @@ test('quick presses in the cart all count on a slow connection', async ({ page }
 test('paying for an order online still needs the address', async ({ page }) => {
   const backend = await setup(page)
   await page.goto('/medicines/checkout')
+  await expect(page).toHaveURL(/\/medicines\/cart/)
   await page.getByRole('radio', { name: /bKash or Nagad/ }).click()
+  // Nobody is asked for money before the amount is known
+  await expect(page.getByLabel('Your bKash number')).toHaveCount(0)
+  await choosePlace(page, 'Region', 'Dhaka City')
   await page.getByLabel('Your bKash number').fill('01712345678')
   await page.getByRole('textbox', { name: 'Transaction ID' }).fill('9AB7CD21EF')
   await page.getByRole('button', { name: /Place order/ }).click()
   await expect(page.getByText('Enter the full address, so the delivery can find you.')).toBeVisible()
   expect(backend.shop.orders).toHaveLength(1)
-  await page.getByLabel('Full address').fill('House 12, Road 5, Dhanmondi, Dhaka')
+  await page.getByLabel('Address').fill('House 12, Road 5')
   await page.getByRole('button', { name: /Place order/ }).click()
   await expect(page.getByText('The pharmacy is checking your payment')).toBeVisible()
 })

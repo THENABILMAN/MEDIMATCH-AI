@@ -20,6 +20,7 @@ from app.services.medicine_rules import (
     quantity_needed,
     same_strength,
     tidy_form,
+    written_form,
 )
 from app.services.prescription_service import enlarge, record_line, tidy_photo
 
@@ -124,6 +125,72 @@ def test_misread_handwriting_is_offered_when_the_strength_agrees():
     found = choose("Arhiz", "25", "Tab", artica)
     assert (found.match, found.options) == ("check", artica)
     assert choose("Arhiz", "10", "Tab", artica).options == []
+
+
+def paracetamol(name, price, **changes):
+    return medicine(name, "500 mg", "Tablet", "PARACETAMOL BP", price) | changes
+
+
+def test_a_misread_form_is_understood():
+    assert [written_form(f) for f in ("Jab", "Caf.", "Syp")] == ["Tablet", "Capsule", "Syrup"]
+    # One letter from both a tablet and a capsule
+    assert [written_form(f) for f in ("Tap", "R:", "", "Inj")] == [None, None, None, "Injection"]
+
+
+@pytest.mark.parametrize("form", ["Tab", "Jab", ""])
+def test_the_cheapest_brand_of_a_written_generic_is_recommended(form):
+    shop = [
+        medicine("Napa", "500 mg", "Suppository", "Paracetamol", 0.5),
+        paracetamol("Ace", 1.5),
+        paracetamol("Cheap", 1.0, in_stock=False),
+        paracetamol("Fast", 1.2, strength="500"),
+        paracetamol("Mixed", 1.1, generic_name="Paracetamol + Caffeine"),
+        paracetamol("Weak", 0.9, strength="250 mg"),
+    ]
+    found = choose("Paracetamol", "500 mg", form, shop, "1+1+1")
+    # Recommended, but still the patient's choice
+    assert (found.match, found.suggestion) == ("check", "same")
+    assert found.options[0]["name"] == "Fast"
+
+
+def test_one_clearly_closest_name_is_pointed_out():
+    cosec = [medicine("Cosec"), medicine("Cosec", "40 mg"), medicine("Cortan", form="Tablet")]
+    found = choose("Cotec", "20", "R:", cosec)
+    assert (found.match, found.suggestion, found.options[0]) == ("check", "closest", cosec[0])
+
+
+def test_the_written_brand_beats_other_names_and_packs():
+    extra = medicine("Napa Extra", None, "Tablet", "Paracetamol + Caffeine")
+    found = choose("Napa Extra", "500mg", "Tab", [medicine("Napexa", "500 mg", "Tablet"), extra])
+    assert (found.suggestion, found.options[0]) == ("closest", extra)
+    zimax = [medicine("Zimax", "500 mg", f, "Azithromycin") for f in ("IV infusion", "Tablet")]
+    found = choose("Zimax", "500mg", "Cap", zimax)
+    assert (found.suggestion, found.options[0]) == ("closest", zimax[1])
+
+
+@pytest.mark.parametrize(
+    ("name", "strength", "shop"),
+    [
+        # Two different medicines, equally close
+        ("Losec", "20", [medicine("Losic"), medicine("Losac", generic="Losartan")]),
+        # Too far off to point at
+        ("Ithfin", "100", [medicine("Zolfin", "100 mg", generic="Sertraline")]),
+        # The right name in the wrong strength, or a strength nobody wrote
+        ("Seclo", "20mg", [medicine("Seclo", "40 mg")]),
+        ("Seclo", "", [medicine("Seclo"), medicine("Seclo", "40 mg")]),
+        ("Cosex", "20mg", [medicine("Cosec", stock=False)]),
+    ],
+)
+def test_nothing_is_recommended_when_it_would_be_a_guess(name, strength, shop):
+    found = choose(name, strength, "Cap", shop)
+    assert found.options
+    assert found.suggestion is None
+
+
+def test_a_tube_size_is_not_a_strength():
+    tube = medicine("Clotrim", "10 gm", "Cream", "Clotrimazole")
+    found = choose("Clotrimazole", "1%", "Cream", [tube])
+    assert (found.match, found.suggestion) == ("check", "closest")
 
 
 def test_the_wrong_strength_or_form_is_only_offered():

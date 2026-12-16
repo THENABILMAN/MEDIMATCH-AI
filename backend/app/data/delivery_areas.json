@@ -1,0 +1,421 @@
+[
+  {
+    "name": "Dhaka City",
+    "districts": [
+      {
+        "name": "Dhaka City Corporation",
+        "areas": [
+          "Adabor",
+          "Aftabnagar",
+          "Agargaon",
+          "Azimpur",
+          "Badda",
+          "Bailey Road",
+          "Banani",
+          "Banani DOHS",
+          "Banasree",
+          "Bangla Motor",
+          "Bangshal",
+          "Baridhara",
+          "Baridhara DOHS",
+          "Basabo",
+          "Bashundhara R/A",
+          "Cantonment",
+          "Chawkbazar",
+          "Dakshinkhan",
+          "Demra",
+          "Dhanmondi",
+          "Elephant Road",
+          "Eskaton",
+          "Farmgate",
+          "Gabtoli",
+          "Gandaria",
+          "Green Road",
+          "Gulistan",
+          "Gulshan 1",
+          "Gulshan 2",
+          "Hatirpool",
+          "Hazaribagh",
+          "Ibrahimpur",
+          "Jatrabari",
+          "Jigatola",
+          "Jurain",
+          "Kafrul",
+          "Kakrail",
+          "Kalabagan",
+          "Kallyanpur",
+          "Kamalapur",
+          "Kamrangirchar",
+          "Kathalbagan",
+          "Kawran Bazar",
+          "Kazipara",
+          "Khilgaon",
+          "Khilkhet",
+          "Kotwali",
+          "Kuril",
+          "Lalbagh",
+          "Lalmatia",
+          "Malibagh",
+          "Manda",
+          "Matuail",
+          "Mirpur 1",
+          "Mirpur 2",
+          "Mirpur 6",
+          "Mirpur 7",
+          "Mirpur 10",
+          "Mirpur 11",
+          "Mirpur 12",
+          "Mirpur 13",
+          "Mirpur 14",
+          "Mirpur DOHS",
+          "Moghbazar",
+          "Mohakhali",
+          "Mohakhali DOHS",
+          "Mohammadpur",
+          "Motijheel",
+          "Mugda",
+          "Nakhalpara",
+          "New Market",
+          "Niketan",
+          "Nikunja",
+          "Notun Bazar",
+          "Old Dhaka",
+          "Pallabi",
+          "Paltan",
+          "Panthapath",
+          "Postogola",
+          "Puran Paltan",
+          "Rajarbagh",
+          "Ramna",
+          "Rampura",
+          "Rayer Bazar",
+          "Sabujbagh",
+          "Sadarghat",
+          "Segunbagicha",
+          "Shahbagh",
+          "Shahjadpur",
+          "Shahjahanpur",
+          "Shantinagar",
+          "Shekhertek",
+          "Shewrapara",
+          "Shyamoli",
+          "Shyampur",
+          "Siddheswari",
+          "Sutrapur",
+          "Tejgaon",
+          "Tejgaon Industrial Area",
+          "Tikatuli",
+          "Turag",
+          "Uttara",
+          "Uttar Khan",
+          "Vatara",
+          "Wari"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Dhaka (Outside City)",
+    "districts": [
+      {
+        "name": "Dhaka District",
+        "areas": [
+          "Ashulia",
+          "Dhamrai",
+          "Dohar",
+          "Hemayetpur",
+          "Keraniganj",
+          "Nawabganj",
+          "Savar"
+        ]
+      },
+      {
+        "name": "Faridpur",
+        "areas": []
+      },
+      {
+        "name": "Gazipur",
+        "areas": []
+      },
+      {
+        "name": "Gopalganj",
+        "areas": []
+      },
+      {
+        "name": "Kishoreganj",
+        "areas": []
+      },
+      {
+        "name": "Madaripur",
+        "areas": []
+      },
+      {
+        "name": "Manikganj",
+        "areas": []
+      },
+      {
+        "name": "Munshiganj",
+        "areas": []
+      },
+      {
+        "name": "Narayanganj",
+        "areas": []
+      },
+      {
+        "name": "Narsingdi",
+        "areas": []
+      },
+      {
+        "name": "Rajbari",
+        "areas": []
+      },
+      {
+        "name": "Shariatpur",
+        "areas": []
+      },
+      {
+        "name": "Tangail",
+        "areas": []
+      }
+    ]
+  },
+  {
+    "name": "Sylhet",
+    "districts": [
+      {
+        "name": "Habiganj",
+        "areas": []
+      },
+      {
+        "name": "Moulvibazar",
+        "areas": []
+      },
+      {
+        "name": "Sunamganj",
+        "areas": []
+      },
+      {
+        "name": "Sylhet",
+        "areas": []
+      }
+    ]
+  },
+  {
+    "name": "Barisal",
+    "districts": [
+      {
+        "name": "Barguna",
+        "areas": []
+      },
+      {
+        "name": "Barisal",
+        "areas": []
+      },
+      {
+        "name": "Bhola",
+        "areas": []
+      },
+      {
+        "name": "Jhalokathi",
+        "areas": []
+      },
+      {
+        "name": "Patuakhali",
+        "areas": []
+      },
+      {
+        "name": "Pirojpur",
+        "areas": []
+      }
+    ]
+  },
+  {
+    "name": "Chittagong",
+    "districts": [
+      {
+        "name": "Bandarban",
+        "areas": []
+      },
+      {
+        "name": "Brahmanbaria",
+        "areas": []
+      },
+      {
+        "name": "Chandpur",
+        "areas": []
+      },
+      {
+        "name": "Chittagong",
+        "areas": []
+      },
+      {
+        "name": "Cox's Bazar",
+        "areas": []
+      },
+      {
+        "name": "Cumilla",
+        "areas": []
+      },
+      {
+        "name": "Feni",
+        "areas": []
+      },
+      {
+        "name": "Khagrachhari",
+        "areas": []
+      },
+      {
+        "name": "Lakshmipur",
+        "areas": []
+      },
+      {
+        "name": "Noakhali",
+        "areas": []
+      },
+      {
+        "name": "Rangamati",
+        "areas": []
+      }
+    ]
+  },
+  {
+    "name": "Khulna",
+    "districts": [
+      {
+        "name": "Bagerhat",
+        "areas": []
+      },
+      {
+        "name": "Chuadanga",
+        "areas": []
+      },
+      {
+        "name": "Jashore",
+        "areas": []
+      },
+      {
+        "name": "Jhenaidah",
+        "areas": []
+      },
+      {
+        "name": "Khulna",
+        "areas": []
+      },
+      {
+        "name": "Kushtia",
+        "areas": []
+      },
+      {
+        "name": "Magura",
+        "areas": []
+      },
+      {
+        "name": "Meherpur",
+        "areas": []
+      },
+      {
+        "name": "Narail",
+        "areas": []
+      },
+      {
+        "name": "Satkhira",
+        "areas": []
+      }
+    ]
+  },
+  {
+    "name": "Rajshahi",
+    "districts": [
+      {
+        "name": "Bogura",
+        "areas": []
+      },
+      {
+        "name": "Chapai Nawabganj",
+        "areas": []
+      },
+      {
+        "name": "Joypurhat",
+        "areas": []
+      },
+      {
+        "name": "Naogaon",
+        "areas": []
+      },
+      {
+        "name": "Natore",
+        "areas": []
+      },
+      {
+        "name": "Pabna",
+        "areas": []
+      },
+      {
+        "name": "Rajshahi",
+        "areas": []
+      },
+      {
+        "name": "Sirajganj",
+        "areas": []
+      }
+    ]
+  },
+  {
+    "name": "Rangpur",
+    "districts": [
+      {
+        "name": "Dinajpur",
+        "areas": []
+      },
+      {
+        "name": "Gaibandha",
+        "areas": []
+      },
+      {
+        "name": "Kurigram",
+        "areas": []
+      },
+      {
+        "name": "Lalmonirhat",
+        "areas": []
+      },
+      {
+        "name": "Nilphamari",
+        "areas": []
+      },
+      {
+        "name": "Panchagarh",
+        "areas": []
+      },
+      {
+        "name": "Rangpur",
+        "areas": []
+      },
+      {
+        "name": "Thakurgaon",
+        "areas": []
+      }
+    ]
+  },
+  {
+    "name": "Mymensingh",
+    "districts": [
+      {
+        "name": "Jamalpur",
+        "areas": []
+      },
+      {
+        "name": "Mymensingh",
+        "areas": []
+      },
+      {
+        "name": "Netrokona",
+        "areas": []
+      },
+      {
+        "name": "Sherpur",
+        "areas": []
+      }
+    ]
+  }
+]

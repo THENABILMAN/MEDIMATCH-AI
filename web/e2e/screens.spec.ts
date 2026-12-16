@@ -119,11 +119,17 @@ const SCREENS: Screen[] = [
   { name: 'prescription', path: '/medicines/prescriptions/rx1', ready: heading(/Zimax/i), act: async (page) => {
     await expect(page.getByRole('img', { name: /prescription/i })).toBeVisible()
   } },
-  { name: 'cart', path: '/medicines/cart', ready: heading('Your cart'), act: async (page) => {
+  { name: 'cart', path: '/medicines/cart', ready: heading('Checkout'), act: async (page) => {
     await expect(page.getByText('Napa 500 mg')).toBeVisible()
   } },
   { name: 'cart-empty', path: '/medicines/cart', options: { empty: true }, ready: heading(/cart is empty/i) },
-  { name: 'checkout', path: '/medicines/checkout', ready: heading(/How will you pay/i) },
+  { name: 'checkout', path: '/medicines/cart', ready: heading('Checkout'), act: async (page) => {
+    await page.getByLabel('Coupon code').fill('SAVE10')
+    await page.getByRole('button', { name: 'Apply' }).click()
+    await page.getByRole('combobox', { name: 'Region' }).click()
+    await page.getByRole('option', { name: 'Dhaka City', exact: true }).click()
+    await expect(page.getByRole('button', { name: /Place order, ৳/ })).toBeVisible()
+  } },
   { name: 'order-on-the-way', path: '/medicines/orders/o1', prepare: (backend) => {
     Object.assign(backend.shop.orders[0], { status: 'on_the_way', accepted_at: '2026-12-12T07:00:00Z', packed_at: '2026-12-12T08:00:00Z', sent_at: '2026-12-12T09:00:00Z' })
   }, ready: heading(/Order 1001/i) },
@@ -138,7 +144,7 @@ const SCREENS: Screen[] = [
     await expect(page.getByRole('table')).toBeVisible()
   } },
   { name: 'pharmacy-settings', path: '/pharmacy/settings', options: { role: 'pharmacy' }, ready: heading('Lazz Pharma'), act: async (page) => {
-    await expect(page.getByLabel(/Delivery fee/)).toHaveValue('60')
+    await expect(page.getByLabel(/Delivery inside/)).toHaveValue('60')
   } },
   { name: 'admin-pharmacies', path: '/admin/pharmacies', options: { role: 'admin' }, ready: heading('Lazz Pharma') },
   { name: 'admin-queue', path: '/admin/queue?doctor=p1', options: { role: 'admin' }, ready: heading(/Dr. Jamil Pending/i) },
