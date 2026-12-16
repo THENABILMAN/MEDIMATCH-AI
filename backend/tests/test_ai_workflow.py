@@ -12,6 +12,7 @@ from app.ai.llm import LLMClient, set_llm_client
 from app.ai.safety import get_crisis_response, get_emergency_response
 from app.ai.state import PERSISTED_STATE_FIELDS
 from app.core.config import settings
+from app.services.chat_service import patient_notes
 
 SPECIALTIES = ["Gastroenterology & Hepatology", "General Medicine", "Neurology"]
 GERD = [{"name": "GERD", "likelihood": 85}, {"name": "Peptic ulcer", "likelihood": 30}]
@@ -238,3 +239,23 @@ def test_history_sent_to_the_model_is_bounded():
     recent = graph_module._recent({"messages": messages})
     assert len(recent) == settings.LLM_HISTORY_MESSAGES
     assert recent[-1]["content"] == "99"
+
+
+def test_the_notes_name_a_condition_only_once_the_chat_has(doctors):
+    chat = Conversation(ScriptedLLM(*[assessment(**UNSURE)] * 3, assessment(**SURE, city="Dhaka")))
+    asking = patient_notes(chat.say("my stomach burns"))
+    assert asking == {"findings": ["burning pain after meals"], "city": None, "likely": None}
+    chat.say("after meals")
+    chat.say("two weeks")
+    chat.say("Dhaka")
+    # Read from what is saved, as a reload does
+    assert patient_notes(chat.state) == {
+        "findings": ["burning pain after meals"],
+        "city": "Dhaka",
+        "likely": "GERD",
+    }
+
+
+def test_there_are_no_notes_before_a_problem_or_in_a_crisis():
+    assert patient_notes({}) is None
+    assert patient_notes({"findings": ["low mood"], "crisis_active": True}) is None

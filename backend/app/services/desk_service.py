@@ -241,7 +241,7 @@ def open_thread(user: UserMeResponse, doctor_id: str) -> DeskThread:
     if not listing or not listing[0].get("user_id"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="This doctor's chamber does not take messages on MediMatch. Call the chamber instead",
+            detail="This doctor's chamber does not take messages on Chikitsync. Call the chamber instead",
         )
     thread = _thread_for(client, doctor_id, user.id)
     return _to_threads(client, [thread], "patient")[0]

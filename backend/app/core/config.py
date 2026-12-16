@@ -21,7 +21,7 @@ class Settings(BaseSettings):
         case_sensitive=True,
     )
 
-    PROJECT_NAME: str = "MediMatch AI"
+    PROJECT_NAME: str = "Chikitsync"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: Literal["development", "production"] = "development"
     # Also write the JSON logs to this file, such as logs/api.log. Unset writes only to the console

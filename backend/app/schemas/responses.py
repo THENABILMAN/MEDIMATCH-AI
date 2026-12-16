@@ -66,12 +66,21 @@ class ChatMessage(BaseModel):
     created_at: datetime
 
 
+class ChatNotes(BaseModel):
+    """What the assistant has understood so far, for the patient to check."""
+
+    findings: list[str] = Field(default_factory=list)
+    city: str | None = None
+    likely: str | None = None
+
+
 class ConversationDetail(BaseModel):
     id: str
     patient_id: str
     title: str | None = None
     created_at: datetime | None = None
     messages: list[ChatMessage]
+    notes: ChatNotes | None = None
 
 
 class AdminPatient(BaseModel):

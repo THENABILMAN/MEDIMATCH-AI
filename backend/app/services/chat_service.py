@@ -97,6 +97,21 @@ def list_patient_conversations(
     return res.data or []  # type: ignore[return-value]
 
 
+def patient_notes(state: dict[str, Any]) -> dict[str, Any] | None:
+    """What the assistant has understood, for the patient to check. Nothing is shown in a crisis."""
+    findings = state.get("findings") or []
+    if state.get("crisis_active") or not findings:
+        return None
+    conditions = state.get("possible_conditions") or []
+    # The likely condition appears only once the assistant has named it in the chat
+    named = bool(state.get("shown_search")) or state.get("action") == "search"
+    return {
+        "findings": findings,
+        "city": state.get("city"),
+        "likely": conditions[0]["name"] if named and conditions else None,
+    }
+
+
 def read_messages(conversation_id: str, db: SyncPostgrestClient) -> list[dict[str, Any]]:
     """Reads a conversation's messages as the caller, so RLS has the final say."""
     res = (
@@ -137,6 +152,7 @@ def get_conversation_history(
         "title": conv["title"],
         "created_at": conv.get("created_at"),
         "messages": read_messages(conversation_id, db),
+        "notes": patient_notes(conv.get("graph_state") or {}),
     }
 
 
@@ -368,4 +384,5 @@ def send_patient_message(
         "followup_field": followup_field,
         "chips": result_state.get("chips") or [],
         "safety_kind": safety_kind,
+        "notes": patient_notes(result_state),
     }

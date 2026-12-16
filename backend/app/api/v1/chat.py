@@ -8,7 +8,12 @@ from app.api.deps import get_user_db, require_patient
 from app.core.rate_limit import limit_by_user
 from app.schemas.common import UuidStr
 from app.schemas.profile import UserMeResponse
-from app.schemas.responses import ConversationCreated, ConversationDetail, ConversationSummary
+from app.schemas.responses import (
+    ChatNotes,
+    ConversationCreated,
+    ConversationDetail,
+    ConversationSummary,
+)
 from app.search.recommend import DoctorRecommendation
 from app.services.chat_service import (
     create_conversation,
@@ -66,6 +71,7 @@ class SendMessageResponse(BaseModel):
     followup_field: str | None = None
     chips: list[Chip] = Field(default_factory=list)
     safety_kind: Literal["physical", "self_harm"] | None = None
+    notes: ChatNotes | None = None
 
 
 @router.get(
@@ -127,6 +133,7 @@ def api_send_message(
         followup_field=result.get("followup_field"),
         chips=[Chip(label=label) for label in result.get("chips") or []],
         safety_kind=result.get("safety_kind"),
+        notes=result.get("notes"),
     )
 
 

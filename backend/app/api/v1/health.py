@@ -19,7 +19,7 @@ class HealthResponse(BaseModel):
 
 @router.get("/health", response_model=HealthResponse, summary="Liveness: the process is running")
 def health_check() -> dict[str, str]:
-    return {"status": "healthy", "service": "MediMatch AI"}
+    return {"status": "healthy", "service": "Chikitsync"}
 
 
 @router.get("/ready", summary="Readiness: the service can reach its database")
