@@ -1,6 +1,6 @@
 # MediMatch AI: UI Review
 
-Review of the 2026-11-05 redesign against `docs/UI_PRINCIPLES.md`. Before screenshots are in [`web/screenshots/before/`](../web/screenshots/before/) and after screenshots are in [`web/screenshots/after/`](../web/screenshots/after/), at 360x800, 768x1024 and 1440x900.
+Review of the 2026-11-05 redesign against `docs/UI_PRINCIPLES.md`. Before screenshots are in [`web/screenshots/before/`](../web/screenshots/before/) and after screenshots are in `web/screenshots/after/`, which `npx playwright test` makes, at 360x800, 768x1024 and 1440x900.
 
 The review used contact sheets of the after screenshots and live scroll captures of the home page. All desktop screens were reviewed, plus 15 mobile screens. Tablet screens were checked by the automated tests but not reviewed by eye after the redesign, and neither were the remaining mobile screens.
 
