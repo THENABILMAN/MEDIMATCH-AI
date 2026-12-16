@@ -75,6 +75,8 @@ def tidy_form(text: str | None) -> str | None:
         return "Capsule"
     if cleaned == "softgels":
         return "Capsule"
+    if cleaned.rstrip(".") in ("cm", "crm"):
+        return "Cream"
     for start, name in FORMS:
         if start in cleaned:
             return name
@@ -177,7 +179,9 @@ def _plain(text: str | None) -> str:
 
 def doses_a_day(dose: str | None) -> float | None:
     """ "1+0+1" is two a day. Anything not written that way is left for the patient."""
-    match = re.search(r"\d+(?:\.\d+)?(?:\s*[+]\s*\d+(?:\.\d+)?){1,3}", _plain(dose))
+    # A written zero is often read as the letter, as in 1+O+1
+    text = re.sub(r"(?<![a-z0-9])o(?![a-z0-9])", "0", _plain(dose))
+    match = re.search(r"\d+(?:\.\d+)?(?:\s*[+]\s*\d+(?:\.\d+)?){1,3}", text)
     if not match:
         return None
     parts = [float(p) for p in match.group().split("+")]
@@ -214,6 +218,8 @@ def quantity_needed(dose: str | None, duration: str | None, form: str | None) ->
 
 Match = Literal["sure", "check", "none"]
 WORTH_OFFERING = 0.6
+# Misread handwriting is further off, so a strength that agrees makes up for some of it
+WORTH_OFFERING_SAME_STRENGTH = 0.5
 MAX_OPTIONS = 5
 
 
@@ -248,9 +254,9 @@ def choose(
     ranked = []
     for medicine in candidates:
         close = _closeness(written, medicine)
-        if close < WORTH_OFFERING:
-            continue
         strength_fits = same_strength(strength, medicine.get("strength"))
+        if close < (WORTH_OFFERING_SAME_STRENGTH if strength_fits else WORTH_OFFERING):
+            continue
         form_fits = None if not wanted_form else medicine.get("form") == wanted_form
         ranked.append(
             (

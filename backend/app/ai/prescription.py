@@ -4,20 +4,30 @@ The photo stays on this machine: the model runs locally. What the copy means, su
 it is and how many are needed, is decided by the plain rules in medicine_rules.
 """
 
+import logging
+
 from pydantic import BaseModel, Field
 
 from app.ai.llm import get_llm_client
 
+logger = logging.getLogger(__name__)
+
 MAX_LINES = 20
 
-PROMPT = """Copy the medicines on this prescription exactly as written, one entry per medicine, in order.
+# No example timings here: with hard handwriting the model copies an example as if it were written
+PROMPT = """Copy the medicines on this prescription exactly as written, one entry per medicine, \
+from top to bottom.
+Doctors in Bangladesh write each one as a form, a brand name and a strength, with the timing under \
+it and the number of days after an arrow. Timing and days are often in Bangla.
 written: the whole medicine line.
 name: the brand or generic name only.
-strength: such as 500mg.
-form: such as Tab, Cap, Syp.
-dose: the timing written for it, such as 1+0+1 or 2 tsf 3 times.
-duration: how long, as written, such as 5 days or 1 month.
-Use an empty string for anything not written. Never guess, correct or add a medicine.
+strength: the number after the name, with its unit if there is one.
+form: the short form before the name.
+dose: the timing written for this medicine, with its plus signs.
+duration: how long, as written.
+Handwriting is hard to read: give the closest letters you can see for a name, and never leave a \
+name empty.
+Use an empty string for a dose or duration you cannot read. Never guess, correct or add a medicine.
 Leave out tests, advice, and the names of people, hospitals and places.
 If this is not a prescription, set is_prescription to false and return no medicines."""
 
@@ -58,6 +68,8 @@ def read_prescription(image: bytes) -> PrescriptionReading:
         # A model that loses its place repeats the same line
         if tidy.name and tidy not in lines:
             lines.append(tidy)
+    if reading.is_prescription and not lines:
+        logger.warning(f"No medicine name was read: {len(reading.medicines)} blank lines")
     return PrescriptionReading(
         is_prescription=reading.is_prescription or bool(lines), medicines=lines[:MAX_LINES]
     )

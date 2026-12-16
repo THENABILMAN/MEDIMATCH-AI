@@ -21,7 +21,7 @@ from app.services.medicine_rules import (
     same_strength,
     tidy_form,
 )
-from app.services.prescription_service import record_line, tidy_photo
+from app.services.prescription_service import enlarge, record_line, tidy_photo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from import_pharmacy import to_medicine  # noqa: E402
@@ -48,6 +48,8 @@ def medicine(name, strength="20 mg", form="Capsule", generic="Omeprazole", price
         ("½+0+½", "10 days", "Tablet", 10),
         ("1+0+0", "2 weeks", "Tablet", 14),
         ("১+০+১", "৭ দিন", "Tablet", 14),
+        # The reader often takes a written zero for the letter
+        ("1+O+1", "14 days", "Capsule", 28),
         # A bottle or a tube covers the course, whatever the dose says
         ("2 tsf 3 times", "7 days", "Syrup", 1),
         # Anything unclear is left for the patient
@@ -91,6 +93,7 @@ def test_forms_have_one_name():
     assert [tidy_form(f) for f in ("Tab.", "TABLET", "Caplet")] == ["Tablet"] * 3
     assert [tidy_form(f) for f in ("Cap", "BEXICAP", "Softgels")] == ["Capsule"] * 3
     assert tidy_form("Syp.") == "Syrup"
+    assert tidy_form("Cm.") == "Cream"
     assert tidy_form("Eye Drop") == "Eye drops"
     assert tidy_form("") is None
 
@@ -114,6 +117,13 @@ def test_an_exact_brand_strength_and_form_is_sure():
 def test_a_lookalike_name_is_never_chosen_for_the_patient():
     assert choose("Seca", "20mg", "Cap", [medicine("Seclo")]).match == "check"
     assert choose("Losec", "20mg", "Cap", [medicine("Losectil")]).match == "check"
+
+
+def test_misread_handwriting_is_offered_when_the_strength_agrees():
+    artica = [medicine("Artica", "25 mg", "Tablet", "Hydroxyzine")]
+    found = choose("Arhiz", "25", "Tab", artica)
+    assert (found.match, found.options) == ("check", artica)
+    assert choose("Arhiz", "10", "Tab", artica).options == []
 
 
 def test_the_wrong_strength_or_form_is_only_offered():
@@ -221,6 +231,18 @@ def test_photos_are_turned_upright_shrunk_and_stripped():
     with Image.open(io.BytesIO(tidy_photo(photo(exif=exif)))) as tidy:
         assert tidy.size == (1067, 1600)
         assert not dict(tidy.getexif())
+
+
+def test_only_small_photos_are_enlarged_for_the_reader():
+    with Image.open(io.BytesIO(enlarge(photo((507, 657))))) as larger:
+        assert larger.size == (1235, 1600)
+    large = photo((1200, 1600))
+    assert enlarge(large) is large
+
+
+def test_the_prompt_has_no_timing_the_model_could_copy():
+    assert not any(doses_a_day(line) for line in prescription.PROMPT.splitlines())
+    assert days_of(prescription.PROMPT) is None
 
 
 @pytest.mark.parametrize("content", [b"", b"%PDF-1.4 text", b"\xff\xd8\xff broken"])

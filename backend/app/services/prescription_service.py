@@ -31,7 +31,8 @@ URL_SECONDS = 300
 # Enough to read handwriting. A phone photo is several times larger and reads no better
 LONGEST_SIDE = 1600
 MAX_PIXELS = 60_000_000
-CANDIDATES = 12
+# A misread name can sit far down the list, below names that only look closer
+CANDIDATES = 40
 
 FORM_FIRST = re.compile(
     r"(tab(?:let)?|cap(?:sule)?|syp|syrup|inj(?:ection)?|susp(?:ension)?|supp(?:ository)?|drops?"
@@ -62,6 +63,21 @@ def tidy_photo(content: bytes) -> bytes:
             return out.getvalue()
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
         raise bad from e
+
+
+def enlarge(photo: bytes) -> bytes:
+    """A small photo made as large as a phone's, for the reader only.
+
+    Handwriting in a small photo is too few pixels for the model, which then returns blank names.
+    """
+    with Image.open(io.BytesIO(photo)) as small:
+        scale = LONGEST_SIDE / max(small.size)
+        if scale <= 1:
+            return photo
+        size = (max(1, round(small.width * scale)), max(1, round(small.height * scale)))
+        out = io.BytesIO()
+        small.resize(size, Image.Resampling.LANCZOS).save(out, "JPEG", quality=90)
+        return out.getvalue()
 
 
 def match_lines(pharmacy_id: str, lines: list[PrescriptionLine]) -> list[ReadLine]:
@@ -109,7 +125,7 @@ def _response(row: dict[str, Any], pharmacy_id: str) -> PrescriptionRead:
 
 def _read(photo: bytes) -> PrescriptionReading | None:
     try:
-        return read_prescription(photo)
+        return read_prescription(enlarge(photo))
     except LLMUnavailableError as e:
         logger.warning(f"Prescription not read: {e}")
         return None
