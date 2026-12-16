@@ -58,6 +58,7 @@ web/build/
 .pub-cache/
 .pub/
 mobile/build/
+mobile/android/.kotlin/
 mobile/.flutter-plugins
 mobile/.flutter-plugins-dependencies
 
