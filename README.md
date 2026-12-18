@@ -1,4 +1,16 @@
-# Chikitsync
+<p align="center">
+  <img src="docs/logo/chikitsync-logo.svg" alt="Chikitsync logo" width="96">
+</p>
+
+<h1 align="center">Chikitsync</h1>
+
+<p align="center">
+  <a href="https://github.com/THENABILMAN/MEDIMATCH-AI/actions/workflows/ci.yml"><img src="https://github.com/THENABILMAN/MEDIMATCH-AI/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/python-3.12-3776AB.svg" alt="Python 3.12">
+  <img src="https://img.shields.io/badge/react-19-61DAFB.svg" alt="React 19">
+  <img src="https://img.shields.io/badge/flutter-3-02569B.svg" alt="Flutter">
+</p>
 
 Chikitsync helps patients in Bangladesh find the right doctor and take a serial at their chamber. A patient tells Medi, the AI assistant, what is wrong in English, Bangla or Banglish. Medi asks one question at a time, says what is most likely wrong for a doctor to confirm, and shows doctors of the right specialty in the patient's city. The patient takes a serial number, pays a small deposit by bKash or Nagad, and can follow the chamber's queue live.
 
@@ -46,7 +58,7 @@ Each message goes through three steps:
 
 1. **Rules first.** Emergency and self-harm patterns in English, Bangla and Banglish are checked by fixed rules in [emergency_patterns.json](backend/app/ai/data/emergency_patterns.json). A match returns a fixed message straight away, with no model call.
 2. **A hidden analysis.** The local model reads the conversation and estimates the likely condition, specialty, urgency and how sure it is.
-3. **Python decides, the model writes.** [routing.py](backend/app/ai/routing.py) decides whether to ask another question or search, and the model writes the reply in the patient's language.
+3. **Python decides, the model writes.** [graph.py](backend/app/ai/graph.py) decides whether to ask another question or search, and the model writes the reply in the patient's language.
 
 Names, phone numbers and emails are removed before any text reaches a model.
 
@@ -80,10 +92,11 @@ backend/
   tests/          Pytest suite, run against local Supabase only
 web/              React app, with Vitest and Playwright tests
 mobile/           Flutter app, with tests on a fake server
-supabase/         25 SQL migrations and the local stack config
+supabase/         26 SQL migrations and the local stack config
 docs/             Design, deployment, privacy, security, audit and evaluation reports
 start.ps1         Starts everything on Windows
 .env.example      Every backend setting
+LICENSE           MIT licence
 docs/PROJECT_GUIDE.md  Project rules, every command, status and decisions
 ```
 
@@ -184,3 +197,9 @@ cd mobile && flutter test                  # Fake server, no backend needed
 - [docs/AUDIT.md](docs/AUDIT.md): the backend audit before the fixes
 - [docs/DESIGN.md](docs/DESIGN.md) and [docs/UI_PRINCIPLES.md](docs/UI_PRINCIPLES.md): web design rules
 - [mobile/README.md](mobile/README.md): the mobile app
+
+## Licence
+
+Chikitsync is released under the [MIT licence](LICENSE). Copyright (c) 2026 Mohammad Ali Nabil.
+
+The Anek fonts in `mobile/fonts/` and `web/public/fonts/` are by the Anek Project Authors and stay under the SIL Open Font License 1.1, included beside them as `OFL.txt`. The doctor directory and pharmacy catalogue are private data and are not part of this repository.

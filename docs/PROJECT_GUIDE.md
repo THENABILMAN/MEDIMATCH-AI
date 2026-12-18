@@ -41,6 +41,7 @@ MEDIMATCH-AI/
 ├── docs/                   # Design, deployment, privacy, audit, security and eval reports
 ├── .env.example            # Canonical environment variable reference
 ├── docs/PROJECT_GUIDE.md   # Project rules, commands, status and decisions
+├── LICENSE                 # MIT licence
 └── README.md               # Developer onboarding and runbook
 ```
 
