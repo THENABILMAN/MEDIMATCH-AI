@@ -14,7 +14,11 @@ from app.ai.state import PERSISTED_STATE_FIELDS
 from app.core.config import settings
 from app.services.chat_service import patient_notes
 
-SPECIALTIES = ["Gastroenterology & Hepatology", "General Medicine", "Neurology"]
+SPECIALTIES = {
+    "Gastroenterology & Hepatology": "Stomach, intestines, liver and digestion.",
+    "General Medicine": "Fever and common illness.",
+    "Neurology": "Brain and nerves.",
+}
 GERD = [{"name": "GERD", "likelihood": 85}, {"name": "Peptic ulcer", "likelihood": 30}]
 SURE = {
     "findings": ["burning pain after meals"],
@@ -27,7 +31,7 @@ UNSURE = SURE | {"confidence": 50}
 
 @pytest.fixture(autouse=True)
 def facts(monkeypatch):
-    monkeypatch.setattr(graph_module, "_get_verified_specialty_names", lambda: SPECIALTIES)
+    monkeypatch.setattr(graph_module, "_specialties", lambda: SPECIALTIES)
     monkeypatch.setattr(graph_module, "_known_cities", lambda: ["Dhaka", "Sylhet"])
     monkeypatch.setattr(graph_module, "search_books", lambda query: [])
     yield
@@ -200,10 +204,27 @@ def test_findings_build_up_across_turns():
     assert chat.say("and a rash")["findings"] == ["fever", "rash"]
 
 
+def test_the_model_is_told_what_each_specialty_treats():
+    llm = ScriptedLLM(assessment(**UNSURE))
+    Conversation(llm).say("my stomach burns")
+    for name, treats in SPECIALTIES.items():
+        assert f"- {name}: {treats}" in llm.assess_prompts[0]
+
+
+def test_specialty_descriptions_may_be_missing_or_long(monkeypatch):
+    rows = [{"name": "Urology", "description": None}, {"name": "ENT", "description": "x" * 999}]
+    monkeypatch.undo()
+    monkeypatch.setattr(graph_module, "_rows", lambda table, columns: rows)
+    assert graph_module._specialties() == {
+        "ENT": "x" * graph_module.DESCRIPTION_LENGTH,
+        "Urology": "",
+    }
+
+
 def test_the_model_can_only_name_a_real_specialty():
     llm = ScriptedLLM(assessment(**(UNSURE | {"specialty": "Wizardry"})))
     assert Conversation(llm).say("my stomach burns")["specialty"] is None
-    assert llm.schemas[0]["properties"]["specialty"]["anyOf"][0]["enum"] == SPECIALTIES
+    assert llm.schemas[0]["properties"]["specialty"]["anyOf"][0]["enum"] == list(SPECIALTIES)
 
 
 @pytest.mark.parametrize(

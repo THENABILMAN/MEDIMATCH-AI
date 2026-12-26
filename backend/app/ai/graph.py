@@ -48,12 +48,14 @@ SHOW_DOCTORS = {
 ANY_CITY_LABEL = {"English": "Any city", "Bangla": "যেকোনো শহর", "Banglish": "Je kono shohor"}
 MOST_FINDINGS = 20
 MOST_CITY_ASKS = 2
+# An admin can write a long description, and the prompt has limited room
+DESCRIPTION_LENGTH = 120
 
 CACHE_SECONDS = 300
-_lookup_cache: dict[str, tuple[float, list[str]]] = {}
+_lookup_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 
 
-def _cached(name: str, load: Callable[[], list[str]]) -> list[str]:
+def _cached(name: str, load: Callable[[], list[dict[str, Any]]]) -> list[dict[str, Any]]:
     """Cities and specialties rarely change, so a turn need not fetch them. Failures are not kept."""
     saved = _lookup_cache.get(name)
     if saved and time.monotonic() - saved[0] < CACHE_SECONDS:
@@ -64,24 +66,29 @@ def _cached(name: str, load: Callable[[], list[str]]) -> list[str]:
     return values
 
 
-def _column(table: str, column: str) -> list[str]:
+def _rows(table: str, columns: str) -> list[dict[str, Any]]:
     client = get_supabase_admin_client()
     if not client:
         return []
     try:
-        rows = client.table(table).select(column).execute().data or []
-        return sorted({row[column] for row in rows if row.get(column)})
+        return client.table(table).select(columns).execute().data or []
     except Exception as e:
         logger.warning(f"Could not load {table}: {type(e).__name__}")
         return []
 
 
 def _known_cities() -> list[str]:
-    return _cached("cities", lambda: _column("doctor_cities", "city"))
+    rows = _cached("cities", lambda: _rows("doctor_cities", "city"))
+    return sorted({row["city"] for row in rows if row.get("city")})
 
 
-def _get_verified_specialty_names() -> list[str]:
-    return _cached("specialties", lambda: _column("specialties", "name"))
+def _specialties() -> dict[str, str]:
+    """Each specialty and what it treats, so the model does not choose by name alone."""
+    rows = _cached("specialties", lambda: _rows("specialties", "name, description"))
+    return {
+        row["name"]: (row.get("description") or "")[:DESCRIPTION_LENGTH]
+        for row in sorted(rows, key=lambda row: str(row["name"]))
+    }
 
 
 # 1. Safety
@@ -128,16 +135,19 @@ def _assessment_schema(specialties: list[str]) -> dict[str, Any]:
     return schema
 
 
-def _assess_prompt(state: ConversationState, specialties: list[str], passages: list[str]) -> str:
+def _assess_prompt(
+    state: ConversationState, specialties: dict[str, str], passages: list[str]
+) -> str:
     known = {
         key: state.get(key)
         for key in ("findings", "city", "possible_conditions", "confidence")
         if state.get(key)
     }
     books = "\n---\n".join(passages) or "None. Use your own medical knowledge."
+    treats = "\n".join(f"- {name}: {about}" for name, about in specialties.items())
     return (
         f"{ASSESS_PROMPT}\n"
-        f"Specialties: {'; '.join(specialties)}\n"
+        f"Specialties:\n{treats}\n\n"
         f"Cities: {', '.join(_known_cities())}\n\n"
         f"Your notes so far: {json.dumps(known, ensure_ascii=False)}\n\n"
         f"Medical book passages:\n{books}"
@@ -181,14 +191,14 @@ def _chips(action: str, language: str, options: list[str], asked: int) -> list[s
 def assess_node(state: ConversationState) -> dict[str, Any]:
     latest = state["messages"][-1]["content"]
     before = state.get("findings") or []
-    specialties = _get_verified_specialty_names()
+    specialties = _specialties()
     passages = search_books(" ".join([*before, latest]))
 
     result = get_llm_client().generate_structured(
         _recent(state),
         _assess_prompt(state, specialties, passages),
         Assessment,
-        _assessment_schema(specialties),
+        _assessment_schema(list(specialties)),
     )
 
     language: str = result.language
@@ -369,7 +379,7 @@ def warm_up() -> None:
     try:
         get_symptom_graph()
         _known_cities()
-        _get_verified_specialty_names()
+        _specialties()
         search_books("fever")
         get_llm_client().generate([{"role": "user", "content": "hi"}], "Reply with one word.")
     except Exception as e:
