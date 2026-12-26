@@ -204,6 +204,14 @@ def test_findings_build_up_across_turns():
     assert chat.say("and a rash")["findings"] == ["fever", "rash"]
 
 
+@pytest.mark.parametrize("language", ["English", "Bangla", "Banglish"])
+def test_the_result_says_most_likely_in_the_patients_language_only(doctors, language):
+    llm = ScriptedLLM(assessment(**SURE, city="Dhaka", language=language, wants_doctors_now=True))
+    Conversation(llm).say("আমার পেট জ্বলে" if language == "Bangla" else "pet jole")
+    for name, words in graph_module.MOST_LIKELY.items():
+        assert (words in llm.reply_prompts[0]) == (name == language)
+
+
 def test_the_model_is_told_what_each_specialty_treats():
     llm = ScriptedLLM(assessment(**UNSURE))
     Conversation(llm).say("my stomach burns")

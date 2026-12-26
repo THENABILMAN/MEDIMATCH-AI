@@ -46,6 +46,12 @@ SHOW_DOCTORS = {
     "Banglish": "Ekhon doctor dekhan",
 }
 ANY_CITY_LABEL = {"English": "Any city", "Bangla": "যেকোনো শহর", "Banglish": "Je kono shohor"}
+# Only the patient's own language goes in the prompt, because the model copies any other it sees
+MOST_LIKELY = {
+    "English": "most likely",
+    "Bangla": "সবচেয়ে বেশি সম্ভাবনা",
+    "Banglish": "shobcheye beshi shombhabona",
+}
 MOST_FINDINGS = 20
 MOST_CITY_ASKS = 2
 # An admin can write a long description, and the prompt has limited room
@@ -306,7 +312,9 @@ def _task(state: ConversationState) -> str:
         )
     if action == "search":
         explain = (
-            "Name the first condition of your assessment as the most likely one, explain it in plain words and why their symptoms point there, "
+            "Name the first condition of your assessment, using the words "
+            f'"{MOST_LIKELY[state["language"]]}". '
+            "Explain it in plain words and why their symptoms point there, "
             "name the next possibility, and say a doctor should confirm it. Ask nothing. "
         )
         doctors = len(state.get("recommendations") or [])
